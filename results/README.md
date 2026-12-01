@@ -1,26 +1,42 @@
-# Simulation results
+# Replica experiment results
 
-`reference/comparison.csv` is the full five-profile comparison for noise seed 7 using the included model, scenario and unchanged PD gains. `ideal` maps to the easy case; `combined` maps to hard. `sampled`, `motors` and `feedback` isolate the additional effects. The cleanup was checked against this file; all recorded values stayed unchanged.
-
-Save future runs under `results/runs/` (ignored by Git). For example, from the project root:
+Store generated outputs under `runs/` (ignored by Git):
 
 ```bash
-python3 run.py compare --csv results/runs/comparison.csv
+python run_replica.py --headless --csv results/runs/replica.csv \
+  --plot results/runs/replica.svg
 ```
 
-| Column | Meaning |
-|---|---|
-| `profile` | Applied controller/actuator/sensor configuration |
-| `pose` | Target number, 1–4; repeats in interactive runs |
-| `final_error_mm` | Euclidean tool position error at the end of the interval |
-| `final_error_deg` | Shortest tool orientation error at the end of the interval |
-| `success` | Arrival dwell observed and final errors inside tolerances |
-| `arrival_s` | Time from target activation until confirmed arrival, including dwell; blank if never confirmed |
-| `rms_position_error_mm` | RMS position error across the full movement, including travel toward the target |
-| `contact_steps` | Number of physics steps with at least one detected contact |
-| `torque_limit_fraction` | Fraction of steps when at least one requested motor torque exceeds available torque |
-| `peak_joint_torque_1_Nm` … `peak_joint_torque_6_Nm` | Largest absolute applied joint torque per joint |
+This creates a CSV, an SVG plot, a `.metadata.json` snapshot and a `.model.xml`
+containing the exact generated two-motor plant. Outputs are synthetic, not physical
+robot recordings. File paths supplied to the CLI replace existing files.
 
-A failed final success check can coexist with an arrival time if the arm briefly settled and later moved out of tolerance. Contact counts refer to the simplified collision geometry. The motor model's available torque changes with rotor speed; it is distinct from the transmission's fixed joint torque bounds.
+| CSV columns | Meaning / units |
+| --- | --- |
+| ideal_x, ideal_y | Commanded angular targets in notebook coordinates, degrees |
+| real_x, real_y | Encoder motor angles divided by positive gear ratio, degrees |
+| gyro_angle_x, gyro_angle_y | Integrated simulated gyro angles, degrees |
+| gyro_speed_x, gyro_speed_y | Zero placeholders retained from source notebook; not measured speeds |
+| time_s, phase_deg | Nominal command timestamp and trajectory phase |
+| reference_motor_x_deg, reference_motor_y_deg | Speed/acceleration-limited motor references |
+| encoder_motor_x_deg, encoder_motor_y_deg | Motor-side encoder observations |
+| true_joint_x_deg, true_joint_y_deg | Physical joint angles used only for evaluation |
+| applied_motor_torque_x_Nm, applied_motor_torque_y_Nm | Clipped motor-shaft torques |
+| requested_motor_torque_x_Nm, requested_motor_torque_y_Nm | Unclipped PD requests |
+| sim_gyro_rate_x_deg_s, sim_gyro_rate_y_deg_s | Simulated rates, distinct from placeholder columns |
+| tool_x_m, tool_y_m, tool_z_m | Actual tool position; no Cartesian target is specified |
+| contacts | Number of active simulated contacts at the command sample |
 
-Reference results describe the uncalibrated simulation only. Do not interpret them as measured EV3 performance.
+The metadata records the resolved configuration, versions, seed, file/model hashes,
+run counts and `hardware_validated: false`. Contact counts in metadata cover all
+physics steps, not only the sampled CSV rows. Timestamps are nominal simulation
+time; the hardware notebook's wait also has execution/I/O overhead.
+
+`reference/replica_candidate_summary.json` is a compact synthetic regression
+baseline for the default configuration. It is not an accuracy requirement or a
+hardware measurement. Substantial lag with placeholder PD gains is expected.
+When configuration/calibration changes, regenerate and explain the reference
+rather than interpreting a different score as a controller improvement.
+
+See [the experiment guide](../docs/replica_experiment.md) for assumptions and
+[the hardware worksheet](../docs/robot_verification.md) for pending confirmations.

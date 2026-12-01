@@ -1,0 +1,68 @@
+"""Run or describe the provisional hardware-replica notebook experiment."""
+import argparse
+import csv
+from copy import deepcopy
+import json
+from pathlib import Path
+from simulation.replica import ReplicaExperiment, load_config, DEFAULT_CONFIG, FIELDS
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--config', type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument('--headless', action='store_true')
+    parser.add_argument('--describe', action='store_true', help='Print all assumptions without starting physics')
+    parser.add_argument('--arm-joint', choices=['shoulder', 'elbow'], help='Explicit unconfirmed arm-joint hypothesis')
+    parser.add_argument('--direction', choices=['CW', 'CCW'])
+    parser.add_argument('--cycles', type=int)
+    parser.add_argument('--seed', type=int, default=7)
+    parser.add_argument('--csv', type=Path)
+    parser.add_argument('--plot', type=Path, help='Angular tracking and actual tool-projection SVG')
+    args = parser.parse_args()
+    try:
+        config = deepcopy(load_config(args.config))
+        if args.arm_joint:
+            axis = config['axes'][1]
+            axis['joint'] = 'j2_shoulder' if args.arm_joint == 'shoulder' else 'j3_elbow'
+            axis['gyro_body'] = args.arm_joint
+            axis['gyro_axis_local'] = [0, -1 if args.arm_joint == 'shoulder' else 1, 0]
+        if args.direction:
+            config['trajectory']['direction'] = args.direction
+        if args.cycles is not None:
+            config['trajectory']['cycles'] = args.cycles
+        if args.describe:
+            from simulation.replica import validate_config
+            validate_config(config)
+            print(json.dumps(config, indent=2))
+            return
+        e = ReplicaExperiment(config, args.seed)
+    except (ValueError, KeyError, TypeError) as error:
+        parser.error(str(error))
+    print('PROVISIONAL simulation: drive mapping, PD gains and physical parameters are NOT confirmed by the hardware team.', flush=True)
+    print('Controlled joints: '+', '.join(a['joint'] for a in config['axes']), flush=True)
+    try:
+        if args.headless:
+            for _ in range(e.total_steps):
+                e.step()
+        else:
+            from simulation.viewer import run_viewer
+            run_viewer(e)
+    finally:
+        if e.records:
+            print(e.summary())
+            if args.plot:
+                e.save_plot(args.plot)
+        if args.csv:
+            args.csv.parent.mkdir(parents=True, exist_ok=True)
+            with args.csv.open('w', newline='') as f:
+                writer = csv.writer(f)
+                writer.writerow(FIELDS)
+                writer.writerows(e.records)
+            args.csv.with_suffix('.metadata.json').write_text(json.dumps(e.metadata(), indent=2)+'\n')
+            # Include the exact generated plant for reproducibility.
+            args.csv.with_suffix('.model.xml').write_text(e.model_xml+'\n')
+            print(f'Saved {args.csv} with metadata and generated model')
+
+
+if __name__ == '__main__':
+    main()

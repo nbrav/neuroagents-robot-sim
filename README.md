@@ -1,138 +1,133 @@
-# 🤖 🧠 NeuroAgents — six-axis robot simulation
+# Robot replica simulation
 
-Compare the same **PD controller with model compensation** under two simulation conditions:
+A MuJoCo simulation of a two-motor experiment on a Mr Jos six-axis LEGO-style
+robot arm. This is the robot platform for the project: establish a hardware-matched
+plant and a plain PD baseline first, then develop and compare recurrent controllers.
 
-| Case | Conditions | Reference result |
-| --- | --- | --- |
-| **Easy** | Ideal motors, rigid transmission, exact feedback | 4/4 targets reached |
-| **Hard** | Delays, noise, gear play, compliance and motor limits | 0/4 targets reached with unchanged gains |
+**Current status:** the experiment is runnable and tested, but the drive mapping,
+PD gains, home pose and physical parameters still need hardware confirmation.
+The simulator is not yet a validated digital replica of the assembled robot.
 
-Both cases use the same six-axis LEGO-style robot, four target tool poses and reference speeds. The model is inspired by [Mr Jos's LEGO EV3 arm](https://github.com/Mr-Jos-Technic/Lego-EV3-6DoF). Hardware properties are illustrative, not calibrated EV3 measurements. Hard-case failures are expected experiment results.
+## Setup
 
-## 1. Install
-
-**Use Python 3.11** with the pinned dependencies: MuJoCo 3.17.0 and NumPy 1.26.1. No physical robot or EV3 software is required. The interactive viewer needs a graphical environment; headless comparisons do not.
-
-Clone or download this repository, then open a terminal at the **repository root** (where `run.py` and `requirements.txt` are located).
-
-Create and activate an isolated Python 3.11 environment using your preferred environment manager. For example, create a virtual environment with:
+Use Python 3.11 in an isolated environment. From the repository root:
 
 ```bash
 python -m venv .venv
 ```
 
-Activate the environment using your shell's activation command, then install the dependencies:
+Activate that environment using your shell's activation command, then install:
 
 ```bash
-python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ```
 
-All commands below use `python` from the activated environment. The MuJoCo package includes the physics engine; no separate engine download is required.
+The pinned dependencies are MuJoCo 3.17.0 and NumPy 1.26.1. Headless runs need no
+window; the interactive viewer needs a graphical environment.
 
-## 2. Run
-
-Run these commands from the repository root:
-
-```bash
-# Easy case: ideal sensing and actuation.
-python run.py easy
-
-# Hard case: imperfect sensing and actuation, unchanged PD gains.
-python run.py hard
-
-# Compare both cases without a viewer.
-python run.py compare
-```
-
-If the viewer requests MuJoCo's dedicated launcher, use `mjpython run.py easy` or `mjpython run.py hard` instead. Close the viewer window to stop the interactive demo.
-
-In the viewer, yellow marks the desired tool position, RGB axes show its desired orientation, and green marks the actual tool reference. Targets switch every nine simulation seconds, even after a miss. The viewer repeats the sequence; headless runs execute one four-target cycle per case. The fork is fixed and does not open or close.
-
-### Record or isolate effects
+## Run the replica
 
 ```bash
-# Compare both cases and save completed target results.
-python run.py compare --seed 7 --csv results/runs/comparison.csv
+# Inspect the current robot configuration and outstanding assumptions.
+python run_replica.py --describe
 
-# Also isolate sampling, motor and feedback effects.
-python run.py compare --breakdown --csv results/runs/breakdown.csv
+# Watch the robot; the blue trace shows actual tool motion.
+python run_replica.py
 
-# Run just one case without a viewer.
-python run.py easy --headless
-python run.py hard --headless --seed 7
+# Record the full five-cycle protocol and an angular-tracking plot.
+python run_replica.py --headless --csv results/runs/replica.csv \
+  --plot results/runs/replica.svg
 
-# See all command options.
-python run.py --help
+# Reverse traversal or test the alternative arm-joint hypothesis.
+python run_replica.py --headless --direction CCW
+python run_replica.py --headless --arm-joint elbow --cycles 1
+
+# Run a separate reviewed configuration.
+python run_replica.py --config configs/replica_candidate.json --headless
 ```
 
-Use `python run.py hard --csv results/runs/hard.csv` to record an interactive run; substitute `mjpython` if the viewer requires it. CSV output is saved when the run ends, includes completed target intervals only, and replaces an existing file at the supplied path. Close the viewer normally to finish recording.
+If the viewer requests MuJoCo's dedicated launcher, use `mjpython run_replica.py`.
+The protocol ends after its configured recording interval; closing the viewer
+also ends the run and saves any requested outputs.
 
-## 3. Files and directories
+## What is modeled
 
-```text
-.
-├── run.py                         # CLI, viewer, headless runs and CSV export
-├── requirements.txt               # Tested Python dependencies
-├── controllers/
-│   ├── pd.py                      # Shared proportional/derivative gains and torque law
-│   └── kinematics.py              # Numerical pose IK and shortest rotation error
-├── robot_models/
-│   ├── mr_jos_6dof.xml             # Geometry, joints, estimated masses and torque limits
-│   └── imperfections.py           # Hard-case delay, noise, motor and transmission parameters
-├── scenarios/
-│   └── reaching.py                # Four target poses, initial angles, speeds and tolerances
-├── simulation/
-│   └── experiment.py              # Physics loop, feedback/drive dynamics and metrics
-├── checks/
-│   ├── check_geometry.py          # Compare tool XYZ with published robot equations
-│   └── check_feedback.py          # Check delay, quantization, repeatability and torque bounds
-├── docs/
-│   ├── cases.md                   # Detailed easy/hard comparison and controller explanation
-│   └── model_assumptions.md        # Robot sources, dimensions and modeling limitations
-├── results/
-│   ├── README.md                  # CSV column definitions and reference-run interpretation
-│   └── reference/comparison.csv   # Included seed-7 results for all five diagnostic profiles
-└── .gitignore                     # Excludes environments, caches and new run results
-```
+- Full Mr Jos robot body geometry, with two controlled motor axes. The other four
+  joints are mechanically fixed at the configured home posture.
+- Pure motor-coordinate PD: position error plus measured-velocity damping.
+  No integral, gravity compensation, inverse-dynamics torque or learning.
+- The supplied hardware notebook's angular infinity targets, nominal 45 ms command
+  interval, five repetitions, and CW/CCW traversal in separate runs.
+- Gear conversion between motor and joint coordinates, estimated rotor inertia,
+  and simulated encoders/gyros with configurable assumptions.
 
-`__init__.py` files mark Python packages; `robot_models/__init__.py` locates the XML relative to the repository. Keep the repository files together when cloning or downloading.
+The default mapping is base yaw plus shoulder, with a 3:1 ratio on each axis.
+These are unconfirmed hypotheses: the notebook conflicts with the stock manual's
+wiring and reductions. The elbow option is also a hypothesis, not a correction
+established from hardware.
 
-## 4. Controller and evaluation
+The target is an infinity curve in **angular coordinates**, not a guaranteed
+Cartesian pen-tip infinity. The notebook's arm mapping is labeled +/-20 degrees,
+but its formula actually commands approximately +/-14.14 degrees.
 
-**Tool pose → numerical inverse kinematics → speed-limited joint reference → PD + compensation → actuators → robot motion.** There is no integral term, learning or automatic gain tuning. The reference limits joint command speed; it does not guarantee a straight tool path.
+## Verify the physical robot
 
-Easy runs control and physics at 500 Hz with exact state and dynamic bias compensation. Hard holds the PD request between 100 Hz updates, using gravity estimated from imperfect motor-side measurements. It adds 30 ms feedback delay, encoder quantization/noise, 25 ms motor lag, speed-dependent torque limits, friction, backlash and transmission compliance. Structural links remain rigid.
+Use the [robot verification worksheet](docs/robot_verification.md) with the hardware
+team. It lists current settings, source evidence, assumptions and a place to record
+verified values, reviewers and dates. Priorities are drive mapping, gearing/signs,
+home posture, inactive-joint support, PD gains/units, sensor mounting and timing.
 
-Success requires remaining within **10 mm and 3° for 0.5 seconds**, and ending the target interval inside those tolerances. Arrival time includes the confirmation period. Each case's full cycle is 36 simulation seconds; wall-clock runtime depends on the computer.
+The [experiment guide](docs/replica_experiment.md) explains source conflicts,
+modeling choices, output columns and the measurements needed for calibration.
+Edit [the configuration](configs/replica_candidate.json) only when a value is
+confirmed or when explicitly testing a new hypothesis.
 
-Seed-7 reference results: easy final position errors are below 0.01 mm; hard errors are approximately 36–211 mm. These are simulation results, not hardware accuracy. Some hard-case movements make contact. See [case details](docs/cases.md), [model assumptions](docs/model_assumptions.md), and [result definitions](results/README.md).
-
-## 5. Change or validate the experiment
-
-| Change | File |
-| --- | --- |
-| P/D gains | `controllers/pd.py` |
-| Targets, initial pose, reference speeds, success criteria | `scenarios/reaching.py` |
-| Feedback delay/noise, motor lag, backlash and stiffness | `robot_models/imperfections.py` |
-| Robot geometry, masses, travel and torque bounds | `robot_models/mr_jos_6dof.xml` |
-
-Arrays follow J1 base, J2 shoulder, J3 elbow, J4 forearm roll, J5 wrist, J6 tool roll. Runtime units are radians, metres and N·m; parameter names identify degree-valued inputs.
+## Checks and results
 
 ```bash
 python -m checks.check_geometry
-python -m checks.check_feedback
-python run.py compare
+python -m checks.check_replica
 ```
 
-The easy headless case checks accuracy and no contacts. Hard records misses while checking finite state and bounded applied torque. Keep reference results unchanged and write new runs under `results/runs/`.
+Checks cover source-model forward kinematics, notebook targets/timing, fixed-joint
+geometry, motor gearing, pure PD, torque bounds, both directions and seeded sensor
+repeatability. Passing these verifies implementation consistency, not hardware
+accuracy or good tracking with placeholder gains.
 
-## Troubleshooting and sharing
+CSV, plot, metadata and generated-model outputs belong in `results/runs/`, which
+is ignored by Git. The [results guide](results/README.md) explains their units and
+provenance. A compact synthetic regression summary is retained in
+`results/reference/replica_candidate_summary.json`.
 
-- **Missing imports or launcher:** activate the project environment and install requirements using that environment's Python.
-- **Viewer launcher error:** try `mjpython` in place of `python`; first check physics with `python run.py compare`.
-- **No graphics available:** use `--headless` or `compare`; they do not open a window.
-- **`No module named controllers` or missing model:** keep the complete directory structure and use the commands from the project root. Run checks with `python -m checks.check_geometry`, not by launching that check file directly.
-- **Different numerical results:** confirm dependency versions and noise seed. Reference results do not guarantee identical floating-point output across platforms.
+## Project structure
 
-Share the repository link with teammates. Keep source, documentation, requirements and reference results in version control; exclude local environments, caches and generated `results/runs/` outputs using `.gitignore`. Each teammate installs dependencies in their own environment.
+```text
+run_replica.py                    Experiment entry point
+configs/replica_candidate.json    Robot/protocol assumptions and source hashes
+robot_models/mr_jos_6dof.xml      Source six-axis geometry
+robot_models/replica.py           Two-motor plant with inactive joints fixed
+controllers/replica_pd.py         Plain PD and bounded motor reference
+scenarios/replica.py              Hardware-notebook angular protocol
+simulation/replica.py             Physics, observations, logging and plots
+simulation/viewer.py              Viewer and actual tool trace
+checks/                          Geometry and replica checks
+docs/                            Experiment guide and verification worksheet
+reference/hardware_protocol.ipynb Supplied hardware program (reference only)
+results/                         Output definitions and synthetic baseline
+```
+
+The source notebook is retained for provenance; it contains EV3/Pybricks hardware
+commands and is not a desktop simulation or a training notebook. The supplied
+assembly PDF is not redistributed here; its filename and hash are recorded in
+the configuration.
+
+## Controller development
+
+Next: confirm the robot configuration, identify its response from timestamped
+recordings, and validate against separate hardware runs. Then compare the PD
+baseline with an RNN trained by BPTT and an RNN trained with e-prop. These learned
+controllers are not implemented yet. Their action units, feedback, timing and
+plant-gradient strategy must be agreed before training.
+
+The superseded easy/hard reaching and Cartesian tracking demos are no longer
+part of this repository's current workflow.

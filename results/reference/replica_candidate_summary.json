@@ -1,0 +1,10 @@
+{
+  "hardware_validated": false,
+  "config_sha256": "37eec4566ae519d444d10a51b33c1059f154ef3972f673e21c9acbbc42b806cf",
+  "recording_samples": 451,
+  "nominal_recording_duration_s": 20.295,
+  "rms_error_base_deg": 40.630976080122544,
+  "rms_error_arm_deg": 15.16180367366416,
+  "contacts": 0,
+  "purpose": "Synthetic candidate regression baseline only, not hardware accuracy."
+}
