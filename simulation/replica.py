@@ -64,7 +64,7 @@ class ReplicaExperiment:
     The other four joints are welded, not stabilized by hidden extra controllers.
     Gyros integrate body angular velocity projected along assumed local mounts.
     """
-    def __init__(self, config=None, seed=7):
+    def __init__(self, config=None, seed=7, controller=None):
         self.config = deepcopy(load_config() if config is None else config)
         validate_config(self.config)
         self.trajectory = ReplicaTrajectory(self.config['trajectory'])
@@ -101,6 +101,9 @@ class ReplicaExperiment:
         self.motor_q = np.zeros(2)
         self.motor_v = np.zeros(2)
         self.command_deg, self.phase = self.trajectory.sample(0)
+        self.controller = controller
+        if controller is not None:
+            controller.reset()
         self.records = []
         self.saturated_steps = self.contact_steps = 0
         mujoco.mj_forward(self.m, self.d)
@@ -142,7 +145,13 @@ class ReplicaExperiment:
         target = np.deg2rad(self.command_deg)*self.gears
         self.reference, self.reference_v = advance_profile(
             self.reference, self.reference_v, target, self.max_speed, self.max_acc, dt)
-        request = pd_torque(self.reference, self.motor_q, self.motor_v, self.kp, self.kd)
+        if self.controller is None:
+            request = pd_torque(self.reference, self.motor_q, self.motor_v, self.kp, self.kd)
+        else:
+            request = np.asarray(self.controller.torque(self.reference.copy(), self.motor_q.copy(),
+                                                       self.motor_v.copy()), dtype=float)
+            if request.shape != (2,) or not np.all(np.isfinite(request)):
+                raise ValueError('Controller must return two finite motor torques')
         self.d.ctrl[:] = np.clip(request, -self.limit, self.limit)
         self.saturated_steps += int(np.any(np.abs(request) > self.limit+1e-12))
         self.contact_steps += int(self.d.ncon > 0)
@@ -180,7 +189,9 @@ class ReplicaExperiment:
         from robot_models import ARM_XML
         from importlib.metadata import version
         return {'experiment':'replica_candidate', 'hardware_validated':False,
-                'controller':'pure motor PD; derivative on measured velocity; no compensation',
+                'run_label':getattr(self, 'run_label', None),
+                'controller': ('pure motor PD; derivative on measured velocity; no compensation'
+                               if self.controller is None else self.controller.metadata()),
                 'units':{'first_eight_columns':'degrees and placeholder deg/s', 'time':'seconds',
                          'torque':'motor-shaft Nm', 'tool_position':'metres'},
                 'config':self.config, 'seed':self.seed, 'mujoco_version':version('mujoco'),

@@ -193,7 +193,17 @@ protocol, not those pending hardware measurements. Placeholder gains are not tun
 until a chosen tracking score looks good: that would confuse controller design
 with identifying the physical robot.
 
-RNN with BPTT and RNN with e-prop are the next stage, after matching. Both should
-use the same plant, feedback, action units, timing and evaluation splits. The
-current experiment exposes an encoder-based observation; no training code is added
-here. The plant-gradient strategy for BPTT must be chosen before training.
+A first standalone RNN/BPTT trial is now available; see [the training guide](rnn_bptt.md).
+It uses the same plant, reference shaping, encoder feedback, action limits and
+controller timing as PD. The native MuJoCo gradient bridge is validated on the
+current deterministic plant. RNN/e-prop and hardware validation remain future work.
+
+
+## Viewer target overlay
+
+The orange outline shows the tool path implied by the raw angular command sequence.
+A yellow marker shows the current commanded tool position; blue shows the actual
+tool trace. Forward kinematics uses private scratch data and cannot affect physics,
+feedback, logged measurements or PD torques. The marker follows raw notebook
+commands, not the speed/acceleration-limited servo reference. The resulting spatial
+path need not be a planar infinity loop: the experiment still commands angles.

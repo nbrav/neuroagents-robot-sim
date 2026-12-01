@@ -1,0 +1,380 @@
+{
+  "training": {
+    "algorithm": "truncated BPTT with native centered MuJoCo Jacobians",
+    "seed": 7,
+    "epochs": 8,
+    "hidden_units": 32,
+    "chunk_steps": 500,
+    "learning_rate": 0.001,
+    "warmup_steps": 150,
+    "warmup": "PD torque imitation initialization",
+    "effort_weight": 0.0001,
+    "torque_change_weight": 0.0001,
+    "phase_input": false,
+    "controller_period_s": 0.001,
+    "checkpoint_selection": "minimum validation normalized angle MSE; initial posture offset [2,-1] deg",
+    "training_tasks": "CW and CCW, one cycle each at chosen phase step, nominal home",
+    "test_tasks": "untouched nominal-home trials at training speed and held-out speeds",
+    "hardware_validated": false,
+    "torch_version": "2.5.1"
+  },
+  "selected_epoch": 8,
+  "elapsed_training_s": 73.89227929199114,
+  "evaluation": [
+    {
+      "controller": "pd",
+      "rms_error_deg": [
+        7.594841373864854,
+        5.161906487730868
+      ],
+      "max_command_sample_error_deg": [
+        11.417690284489169,
+        11.882193197668204
+      ],
+      "normalized_mse": 0.041317933720398846,
+      "mean_normalized_effort": 0.053240963305838815,
+      "mean_normalized_torque_change": 2.500205697485903e-07,
+      "contact_steps": 0,
+      "physics_steps": 8145,
+      "limited_steps": 0,
+      "direction": "CW",
+      "phase_step_deg": 2,
+      "initial_offset_deg": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "controller": "rnn",
+      "rms_error_deg": [
+        8.147168722867647,
+        3.3264429726304394
+      ],
+      "max_command_sample_error_deg": [
+        15.90664689070249,
+        7.945564402365381
+      ],
+      "normalized_mse": 0.023050467201435387,
+      "mean_normalized_effort": 0.046593796606184075,
+      "mean_normalized_torque_change": 7.456552603221754e-06,
+      "contact_steps": 0,
+      "physics_steps": 8145,
+      "limited_steps": 0,
+      "direction": "CW",
+      "phase_step_deg": 2,
+      "initial_offset_deg": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "controller": "pd",
+      "rms_error_deg": [
+        7.59301654691327,
+        4.733605560083482
+      ],
+      "max_command_sample_error_deg": [
+        11.405968872635768,
+        7.628033244906128
+      ],
+      "normalized_mse": 0.0360162631483025,
+      "mean_normalized_effort": 0.051317575201336695,
+      "mean_normalized_torque_change": 2.5073116144045205e-07,
+      "contact_steps": 0,
+      "physics_steps": 8145,
+      "limited_steps": 0,
+      "direction": "CCW",
+      "phase_step_deg": 2,
+      "initial_offset_deg": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "controller": "rnn",
+      "rms_error_deg": [
+        8.296222053773182,
+        3.225190495055879
+      ],
+      "max_command_sample_error_deg": [
+        17.09806757382909,
+        9.200734922356153
+      ],
+      "normalized_mse": 0.022561664434736332,
+      "mean_normalized_effort": 0.04624018696223187,
+      "mean_normalized_torque_change": 7.4541446277282735e-06,
+      "contact_steps": 0,
+      "physics_steps": 8145,
+      "limited_steps": 0,
+      "direction": "CCW",
+      "phase_step_deg": 2,
+      "initial_offset_deg": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "controller": "pd",
+      "rms_error_deg": [
+        33.85473636139951,
+        13.746006762965855
+      ],
+      "max_command_sample_error_deg": [
+        52.70739732247792,
+        28.329481743806436
+      ],
+      "normalized_mse": 0.3953774293676936,
+      "mean_normalized_effort": 0.0597325834574601,
+      "mean_normalized_torque_change": 4.84171605484855e-07,
+      "contact_steps": 0,
+      "physics_steps": 4095,
+      "limited_steps": 0,
+      "direction": "CW",
+      "phase_step_deg": 4,
+      "initial_offset_deg": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "controller": "rnn",
+      "rms_error_deg": [
+        35.222688194006196,
+        12.51190835141646
+      ],
+      "max_command_sample_error_deg": [
+        60.43358872984334,
+        24.390262267616812
+      ],
+      "normalized_mse": 0.3679956137444984,
+      "mean_normalized_effort": 0.056674327773553135,
+      "mean_normalized_torque_change": 1.4871247041096034e-05,
+      "contact_steps": 0,
+      "physics_steps": 4095,
+      "limited_steps": 0,
+      "direction": "CW",
+      "phase_step_deg": 4,
+      "initial_offset_deg": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "controller": "pd",
+      "rms_error_deg": [
+        33.83698978112022,
+        13.14513071910287
+      ],
+      "max_command_sample_error_deg": [
+        52.63026893042574,
+        24.136573831796454
+      ],
+      "normalized_mse": 0.37501278222893775,
+      "mean_normalized_effort": 0.050226601676175944,
+      "mean_normalized_torque_change": 4.860682638485351e-07,
+      "contact_steps": 0,
+      "physics_steps": 4095,
+      "limited_steps": 0,
+      "direction": "CCW",
+      "phase_step_deg": 4,
+      "initial_offset_deg": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "controller": "rnn",
+      "rms_error_deg": [
+        32.23295514100783,
+        12.213752628151536
+      ],
+      "max_command_sample_error_deg": [
+        51.896368221034756,
+        24.57044010465138
+      ],
+      "normalized_mse": 0.3307701633996292,
+      "mean_normalized_effort": 0.045784624019882314,
+      "mean_normalized_torque_change": 1.4823308977013197e-05,
+      "contact_steps": 0,
+      "physics_steps": 4095,
+      "limited_steps": 0,
+      "direction": "CCW",
+      "phase_step_deg": 4,
+      "initial_offset_deg": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "controller": "pd",
+      "rms_error_deg": [
+        2.9481929878781856,
+        2.937642607396671
+      ],
+      "max_command_sample_error_deg": [
+        4.603568519950549,
+        6.464438187270492
+      ],
+      "normalized_mse": 0.01199438037401457,
+      "mean_normalized_effort": 0.05088224789439885,
+      "mean_normalized_torque_change": 1.3251782536703745e-07,
+      "contact_steps": 0,
+      "physics_steps": 16245,
+      "limited_steps": 0,
+      "direction": "CW",
+      "phase_step_deg": 1,
+      "initial_offset_deg": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "controller": "rnn",
+      "rms_error_deg": [
+        4.587670730351046,
+        2.1893349997046667
+      ],
+      "max_command_sample_error_deg": [
+        11.337293864732025,
+        4.189034295934605
+      ],
+      "normalized_mse": 0.008914640610903638,
+      "mean_normalized_effort": 0.04350262849396179,
+      "mean_normalized_torque_change": 3.728799599035875e-06,
+      "contact_steps": 0,
+      "physics_steps": 16245,
+      "limited_steps": 0,
+      "direction": "CW",
+      "phase_step_deg": 1,
+      "initial_offset_deg": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "controller": "pd",
+      "rms_error_deg": [
+        2.948006533920425,
+        2.7055415430405314
+      ],
+      "max_command_sample_error_deg": [
+        4.602782468716015,
+        4.097609505546075
+      ],
+      "normalized_mse": 0.010356991374180665,
+      "mean_normalized_effort": 0.050290432496335746,
+      "mean_normalized_torque_change": 1.325887487564067e-07,
+      "contact_steps": 0,
+      "physics_steps": 16245,
+      "limited_steps": 0,
+      "direction": "CCW",
+      "phase_step_deg": 1,
+      "initial_offset_deg": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "controller": "rnn",
+      "rms_error_deg": [
+        4.336455567354898,
+        2.195376910527317
+      ],
+      "max_command_sample_error_deg": [
+        8.398976978954586,
+        5.295934144918579
+      ],
+      "normalized_mse": 0.008636384014046044,
+      "mean_normalized_effort": 0.04314173233629315,
+      "mean_normalized_torque_change": 3.724803568329885e-06,
+      "contact_steps": 0,
+      "physics_steps": 16245,
+      "limited_steps": 0,
+      "direction": "CCW",
+      "phase_step_deg": 1,
+      "initial_offset_deg": [
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "initialization_ablation": [
+    {
+      "controller": "initial",
+      "rms_error_deg": [
+        35.56881947398276,
+        46.465369157539975
+      ],
+      "max_command_sample_error_deg": [
+        60.57744789943862,
+        60.18262370580153
+      ],
+      "normalized_mse": 2.8745021801793027,
+      "mean_normalized_effort": 0.00026223502523314434,
+      "mean_normalized_torque_change": 3.0143083916748845e-08,
+      "contact_steps": 7844,
+      "physics_steps": 8145,
+      "limited_steps": 0,
+      "direction": "CW",
+      "phase_step_deg": 2,
+      "initial_offset_deg": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "controller": "warmup",
+      "rms_error_deg": [
+        119.52568797828293,
+        56.061815969033425
+      ],
+      "max_command_sample_error_deg": [
+        183.89299720563906,
+        73.86375018982955
+      ],
+      "normalized_mse": 5.912879857554693,
+      "mean_normalized_effort": 0.007448568734120681,
+      "mean_normalized_torque_change": 5.931432567422124e-06,
+      "contact_steps": 0,
+      "physics_steps": 8145,
+      "limited_steps": 0,
+      "direction": "CW",
+      "phase_step_deg": 2,
+      "initial_offset_deg": [
+        0.0,
+        0.0
+      ]
+    },
+    {
+      "controller": "bptt_selected",
+      "rms_error_deg": [
+        8.147168722867647,
+        3.3264429726304394
+      ],
+      "max_command_sample_error_deg": [
+        15.90664689070249,
+        7.945564402365381
+      ],
+      "normalized_mse": 0.023050467201435387,
+      "mean_normalized_effort": 0.046593796606184075,
+      "mean_normalized_torque_change": 7.456552603221754e-06,
+      "contact_steps": 0,
+      "physics_steps": 8145,
+      "limited_steps": 0,
+      "direction": "CW",
+      "phase_step_deg": 2,
+      "initial_offset_deg": [
+        0.0,
+        0.0
+      ]
+    }
+  ],
+  "checkpoint_sha256": "faad7e002395e3f68f1148daf1d8c3dcd4860ccbf4a4e697629c41e960dc2c22",
+  "limitations": [
+    "One simulation seed, uncalibrated physical parameters.",
+    "Deterministic encoder feedback only; no hardware transfer claim.",
+    "State/hidden gradients truncated at chunk boundaries.",
+    "Optional imitation initialization is reported separately from BPTT."
+  ],
+  "run_directory": "results/runs/rnn_trial_01"
+}

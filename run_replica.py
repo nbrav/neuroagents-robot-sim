@@ -15,7 +15,12 @@ def main():
     parser.add_argument('--arm-joint', choices=['shoulder', 'elbow'], help='Explicit unconfirmed arm-joint hypothesis')
     parser.add_argument('--direction', choices=['CW', 'CCW'])
     parser.add_argument('--cycles', type=int)
+    parser.add_argument('--phase-step-deg', type=int, help='Phase advance per command; 2 is half the default target speed of 4')
     parser.add_argument('--seed', type=int, default=7)
+    parser.add_argument('--controller', choices=['pd', 'rnn'], default='pd')
+    parser.add_argument('--run-label', help='Optional short name displayed in the viewer and saved in metadata')
+    parser.add_argument('--no-hud', action='store_true', help='Hide the on-screen run information')
+    parser.add_argument('--checkpoint', type=Path, help='Trained RNN checkpoint when --controller rnn')
     parser.add_argument('--csv', type=Path)
     parser.add_argument('--plot', type=Path, help='Angular tracking and actual tool-projection SVG')
     args = parser.parse_args()
@@ -30,12 +35,27 @@ def main():
             config['trajectory']['direction'] = args.direction
         if args.cycles is not None:
             config['trajectory']['cycles'] = args.cycles
+        if args.phase_step_deg is not None:
+            config['trajectory']['phase_step_deg'] = args.phase_step_deg
         if args.describe:
             from simulation.replica import validate_config
             validate_config(config)
             print(json.dumps(config, indent=2))
             return
-        e = ReplicaExperiment(config, args.seed)
+        controller = None
+        if args.controller == 'rnn':
+            if args.checkpoint is None:
+                parser.error('--controller rnn requires --checkpoint')
+            try:
+                from controllers.rnn import load_checkpoint, RNNController
+            except ImportError:
+                parser.error('Install requirements-training.txt to run the RNN controller')
+            model, checkpoint = load_checkpoint(args.checkpoint, config)
+            controller = RNNController(model, args.checkpoint, checkpoint.get('training'))
+        elif args.checkpoint is not None:
+            parser.error('--checkpoint is only used with --controller rnn')
+        e = ReplicaExperiment(config, args.seed, controller=controller)
+        e.run_label = args.run_label
     except (ValueError, KeyError, TypeError) as error:
         parser.error(str(error))
     print('PROVISIONAL simulation: drive mapping, PD gains and physical parameters are NOT confirmed by the hardware team.', flush=True)
@@ -46,7 +66,7 @@ def main():
                 e.step()
         else:
             from simulation.viewer import run_viewer
-            run_viewer(e)
+            run_viewer(e, show_hud=not args.no_hud)
     finally:
         if e.records:
             print(e.summary())

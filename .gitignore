@@ -11,3 +11,9 @@ __pycache__/
 
 # Generated runs; retain the tracked reference results
 results/runs/
+
+# Optional isolated training environment
+.venv-training/
+
+# Local assembly reference (not distributed)
+MOC-76666_Mr_Jos_6dof_by_mr_jos_v2.1.pdf

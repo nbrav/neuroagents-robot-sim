@@ -40,3 +40,29 @@ rather than interpreting a different score as a controller improvement.
 
 See [the experiment guide](../docs/replica_experiment.md) for assumptions and
 [the hardware worksheet](../docs/robot_verification.md) for pending confirmations.
+
+
+## Recurrent-controller trials
+
+`train_rnn.py` saves checkpoints, settings, training/validation histories and paired
+PD/RNN evaluations inside its ignored run directory. `summary.json` separates
+training-speed replays, held-out speed tests and initialization ablations. The
+metrics score all physics steps against current commands, not just CSV samples.
+See [the BPTT guide](../docs/rnn_bptt.md) for the exact comparison contract.
+`reference/rnn_bptt_trial.json` records the first exploratory simulation trial; it
+is neither a hardware result nor evidence of general superiority over PD.
+
+
+## Controlled speed sweeps
+
+`compare_controllers.py` produces `protocol.json`, per-direction `cases.json`,
+pooled `summary.csv` / `.json`, `report.md`, PNG/SVG charts and command-sampled
+`raw/` logs. Full and steady scores are computed at every physics step. Steady
+scoring excludes one complete initial cycle and includes the protocol's final
+endpoint hold. Direction-pooled RMS is computed from pooled squared errors, not
+an arithmetic average of the two RMS values. Correlation lag is diagnostic only;
+no time shift is applied to the primary tracking score.
+
+Actual motor torque >=98% of its limit is recorded as near-limit use, so RNN
+tanh outputs and clipped PD outputs are assessed consistently. Identical seed
+repetitions are not treated as independent samples in this deterministic setting.

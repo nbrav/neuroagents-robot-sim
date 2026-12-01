@@ -1,0 +1,6 @@
+-r requirements.txt
+# CPU float64 is used for the first native-MuJoCo BPTT implementation.
+torch==2.5.1
+
+# Static controller-comparison figures.
+matplotlib==3.9.2
