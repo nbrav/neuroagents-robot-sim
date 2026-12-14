@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "name": "Robotic Arm 2 DOF (125 mm / 95 g base, 220 mm / 75 g arm)",
+  "matching_status": "matched to teammate 2-DOF spec on Mr Jos yaw+shoulder layout",
+  "sources": {
+    "geometry": {
+      "file": "robot_models/arm_2dof.xml"
+    }
+  },
+  "physics_timestep_s": 0.001,
+  "home_joint_deg": [
+    0,
+    -15
+  ],
+  "inactive_joint_mode": "welded_at_home",
+  "delays": {
+    "obs_delay_ms": 0,
+    "act_delay_ms": 0
+  },
+  "axes": [
+    {
+      "label": "base",
+      "joint": "j1_base_yaw",
+      "notebook_port": "C",
+      "gear_ratio": 3.0,
+      "motor_sign": 1,
+      "kp_motor_Nm_per_rad": 0.9,
+      "kd_motor_Nm_s_per_rad": 0.1,
+      "motor_torque_limit_Nm": 0.2,
+      "rotor_inertia_kg_m2": 0.0002,
+      "encoder_step_motor_deg": 0.0,
+      "encoder_noise_std_motor_deg": 0.0,
+      "gyro_body": "base_yaw",
+      "gyro_axis_local": [
+        0,
+        0,
+        1
+      ],
+      "gyro_bias_deg_s": 0.0,
+      "gyro_noise_std_deg_s": 0.0
+    },
+    {
+      "label": "arm",
+      "joint": "j2_shoulder",
+      "notebook_port": "B",
+      "gear_ratio": 3.0,
+      "motor_sign": 1,
+      "kp_motor_Nm_per_rad": 1.4,
+      "kd_motor_Nm_s_per_rad": 0.18,
+      "motor_torque_limit_Nm": 0.5,
+      "rotor_inertia_kg_m2": 0.0002,
+      "encoder_step_motor_deg": 0.0,
+      "encoder_noise_std_motor_deg": 0.0,
+      "gyro_body": "shoulder",
+      "gyro_axis_local": [
+        0,
+        -1,
+        0
+      ],
+      "gyro_bias_deg_s": 0.0,
+      "gyro_noise_std_deg_s": 0.0
+    }
+  ],
+  "trajectory": {
+    "type": "lissajous_angular",
+    "base_range_deg": [
+      -60,
+      60
+    ],
+    "arm_range_deg": [
+      -20,
+      20
+    ],
+    "phase_step_deg": 4,
+    "sample_period_s": 0.045,
+    "cycles": 5,
+    "direction": "CW",
+    "start_phase_deg": 90
+  },
+  "servo": {
+    "speed_motor_deg_s": [
+      180,
+      80
+    ],
+    "acceleration_motor_deg_s2": [
+      400,
+      200
+    ]
+  }
+}

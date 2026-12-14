@@ -1,0 +1,43 @@
+<mujoco model="Robotic Arm 2 DOF (125 mm / 95 g base, 220 mm / 75 g arm; Mr Jos layout)">
+  <compiler angle="radian"/>
+  <option timestep="0.002" integrator="implicitfast" gravity="0 0 -9.81"/>
+  <visual><global offwidth="1000" offheight="800"/><headlight ambient="0.4 0.4 0.4"/></visual>
+  <default>
+    <joint damping="0.06" armature="0.004"/>
+    <geom friction="0.7 0.01 0.001" rgba="0.9 0.7 0.05 1"/>
+    <motor gear="1" ctrllimited="true" ctrlrange="-2 2"/>
+  </default>
+  <worldbody>
+    <light pos="0 -1 2"/>
+    <geom name="floor" type="plane" size="1 1 .1" rgba=".83 .85 .88 1"/>
+    <body name="support">
+      <geom name="stand" type="box" pos="0 0 .0125" size=".09 .09 .0125" rgba=".2 .2 .22 1"/>
+    </body>
+    <!-- base link: 125 mm height, 95 g mass, yaw about Z -->
+    <body name="base_yaw" pos="0 0 .025">
+      <joint name="j1_base_yaw" axis="0 0 1"/>
+      <geom name="base_link" type="cylinder" fromto="0 0 0 0 0 .125" size=".032" mass=".095" rgba=".25 .25 .28 1"/>
+      <!-- arm link: 220 mm length, 75 g mass, pitch about local -Y (q2=0 points straight up) -->
+      <body name="shoulder" pos="0 0 .125" euler="0 -1.5707963267948966 0">
+        <joint name="j2_shoulder" axis="0 -1 0" limited="true" range="-1.658063 .767945"/>
+        <geom name="arm_link" type="capsule" fromto="0 0 0 .220 0 0" size=".014" mass=".075" rgba=".9 .7 .05 1"/>
+        <geom name="shoulder_hub" type="cylinder" euler="1.57079632679 0 0" size=".022 .018" mass=".0" rgba=".25 .25 .28 1"/>
+        <site name="tool_tip" pos=".220 0 0" size=".007" rgba="0 1 0 1"/>
+      </body>
+    </body>
+    <body name="target" mocap="true" pos=".220 0 .370">
+      <geom type="sphere" size=".012" rgba="1 .85 0 .7" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0 0 0 .06 0 0" size=".002" rgba="1 .1 .1 1" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0 0 0 0 .06 0" size=".002" rgba=".1 1 .1 1" contype="0" conaffinity="0"/>
+      <geom type="capsule" fromto="0 0 0 0 0 .06" size=".002" rgba=".1 .3 1 1" contype="0" conaffinity="0"/>
+    </body>
+  </worldbody>
+  <contact>
+    <exclude body1="support" body2="base_yaw"/>
+    <exclude body1="support" body2="shoulder"/>
+  </contact>
+  <actuator>
+    <motor name="m1" joint="j1_base_yaw"/>
+    <motor name="m2" joint="j2_shoulder"/>
+  </actuator>
+</mujoco>
