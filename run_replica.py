@@ -17,10 +17,10 @@ def main():
     parser.add_argument('--cycles', type=int)
     parser.add_argument('--phase-step-deg', type=int, help='Phase advance per command; 2 is half the default target speed of 4')
     parser.add_argument('--seed', type=int, default=7)
-    parser.add_argument('--controller', choices=['pd', 'rnn'], default='pd')
+    parser.add_argument('--controller', choices=['pd', 'rnn', 'shac', 'rtrrl'], default='pd')
     parser.add_argument('--run-label', help='Optional short name displayed in the viewer and saved in metadata')
     parser.add_argument('--no-hud', action='store_true', help='Hide the on-screen run information')
-    parser.add_argument('--checkpoint', type=Path, help='Trained RNN checkpoint when --controller rnn')
+    parser.add_argument('--checkpoint', type=Path, help='Trained checkpoint when --controller is rnn, shac, or rtrrl')
     parser.add_argument('--csv', type=Path)
     parser.add_argument('--plot', type=Path, help='Angular tracking and actual tool-projection SVG')
     args = parser.parse_args()
@@ -43,17 +43,26 @@ def main():
             print(json.dumps(config, indent=2))
             return
         controller = None
-        if args.controller == 'rnn':
+        if args.controller in ('rnn', 'shac', 'rtrrl'):
             if args.checkpoint is None:
-                parser.error('--controller rnn requires --checkpoint')
+                parser.error(f'--controller {args.controller} requires --checkpoint')
             try:
-                from controllers.rnn import load_checkpoint, RNNController
+                if args.controller == 'rnn':
+                    from controllers.rnn import load_checkpoint, RNNController
+                    model, checkpoint = load_checkpoint(args.checkpoint, config)
+                    controller = RNNController(model, args.checkpoint, checkpoint.get('training'))
+                elif args.controller == 'shac':
+                    from controllers.shac import load_shac_checkpoint, SHACController
+                    model, checkpoint = load_shac_checkpoint(args.checkpoint, config)
+                    controller = SHACController(model, args.checkpoint, checkpoint.get('training'))
+                else:
+                    from controllers.rtrrl import load_rtrrl_checkpoint, RTRRLController
+                    model, checkpoint = load_rtrrl_checkpoint(args.checkpoint, config)
+                    controller = RTRRLController(model, args.checkpoint, checkpoint.get('training'))
             except ImportError:
-                parser.error('Install requirements-training.txt to run the RNN controller')
-            model, checkpoint = load_checkpoint(args.checkpoint, config)
-            controller = RNNController(model, args.checkpoint, checkpoint.get('training'))
+                parser.error('Install requirements-training.txt to run neural controllers')
         elif args.checkpoint is not None:
-            parser.error('--checkpoint is only used with --controller rnn')
+            parser.error('--checkpoint is only used with neural controllers')
         e = ReplicaExperiment(config, args.seed, controller=controller)
         e.run_label = args.run_label
     except (ValueError, KeyError, TypeError) as error:

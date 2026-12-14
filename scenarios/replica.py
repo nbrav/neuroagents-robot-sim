@@ -5,6 +5,9 @@ import numpy as np
 class ReplicaTrajectory:
     def __init__(self, config):
         self.config = config
+        self.kind = config.get('type', 'gerono_angular')
+        if self.kind not in ('gerono_angular', 'lissajous_angular'):
+            raise ValueError(f'Unsupported trajectory type: {self.kind}')
         self.direction = config['direction']
         if self.direction not in ('CW', 'CCW'):
             raise ValueError('Replica direction must be CW or CCW')
@@ -23,6 +26,9 @@ class ReplicaTrajectory:
         start = config['start_phase_deg']
         if not isinstance(start, int):
             raise ValueError('start_phase_deg must be an integer')
+        self.freq_x = int(config.get('freq_x', 1))
+        self.freq_y = int(config.get('freq_y', 2))
+        self.phase_offset = np.deg2rad(float(config.get('phase_offset_deg', 0.0)))
         end = start+360*cycles
         # Match Python range, including notebook behavior if step does not divide 360.
         self.phases = np.array(list(range(start, end+1, step) if self.direction == 'CW'
@@ -32,10 +38,17 @@ class ReplicaTrajectory:
     def sample(self, index):
         index = min(max(0, int(index)), len(self.phases)-1)
         phase = np.deg2rad(self.phases[index])
-        horizontal = np.cos(phase)/(1+np.sin(phase)**2)
-        vertical = np.sin(phase)*np.cos(phase)/(1+np.sin(phase)**2)
         b0, b1 = self.config['base_range_deg']
         a0, a1 = self.config['arm_range_deg']
-        angles = np.array([b0+(horizontal+1)*.5*(b1-b0),
-                           a0+(vertical+.5)*(a1-a0)])
+        if self.kind == 'gerono_angular':
+            horizontal = np.cos(phase)/(1+np.sin(phase)**2)
+            vertical = np.sin(phase)*np.cos(phase)/(1+np.sin(phase)**2)
+            angles = np.array([b0+(horizontal+1)*.5*(b1-b0),
+                               a0+(vertical+.5)*(a1-a0)])
+        else:
+            # True 1:2 Lissajous figure: peaks hit exact base_range_deg and arm_range_deg bounds.
+            horizontal = np.cos(self.freq_x*phase+self.phase_offset)
+            vertical = np.sin(self.freq_y*phase)
+            angles = np.array([b0+(horizontal+1)*.5*(b1-b0),
+                               a0+(vertical+1)*.5*(a1-a0)])
         return angles, phase
