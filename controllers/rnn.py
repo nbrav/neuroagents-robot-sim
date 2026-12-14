@@ -51,8 +51,9 @@ class MotorRNN(nn.Module):
 def save_checkpoint(path, model, config, training):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    from robot_models import ARM_XML
-    torch.save({'geometry_sha256': hashlib.sha256(ARM_XML.read_bytes()).hexdigest(),
+    from robot_models.replica import resolve_xml_path
+    xml_path = resolve_xml_path(config)
+    torch.save({'geometry_sha256': hashlib.sha256(xml_path.read_bytes()).hexdigest(),
                 'format_version': 1, 'hidden_size': model.hidden_size,
                 'state_dict': model.state_dict(), 'config': config,
                 'plant_signature': plant_signature(config), 'training': training,
@@ -65,9 +66,10 @@ def load_checkpoint(path, config=None):
     checkpoint = torch.load(path, map_location='cpu', weights_only=True)
     if checkpoint.get('format_version') != 1:
         raise ValueError('Unsupported RNN checkpoint format')
-    from robot_models import ARM_XML
-    expected_geometry = checkpoint.get('geometry_sha256', checkpoint['config']['sources']['geometry']['sha256'])
-    if hashlib.sha256(ARM_XML.read_bytes()).hexdigest() != expected_geometry:
+    from robot_models.replica import resolve_xml_path
+    xml_path = resolve_xml_path(config if config is not None else checkpoint['config'])
+    expected_geometry = checkpoint.get('geometry_sha256', checkpoint['config'].get('sources', {}).get('geometry', {}).get('sha256'))
+    if expected_geometry is not None and hashlib.sha256(xml_path.read_bytes()).hexdigest() != expected_geometry:
         raise ValueError('Checkpoint geometry differs from the current robot XML')
     if config is not None and plant_signature(config) != checkpoint['plant_signature']:
         raise ValueError('Checkpoint robot/controller timing differs from this configuration')
