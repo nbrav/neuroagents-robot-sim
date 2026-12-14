@@ -1,4 +1,5 @@
 """Source-matched notebook protocol plus an explicitly provisional physical plant."""
+from collections import deque
 from copy import deepcopy
 from pathlib import Path
 import hashlib
@@ -6,7 +7,7 @@ import json
 import mujoco
 import numpy as np
 from controllers.replica_pd import pd_torque, advance_profile
-from robot_models.replica import build_model, JOINTS
+from robot_models.replica import build_model, resolve_xml_path, JOINTS
 from scenarios.replica import ReplicaTrajectory
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[1]/'configs/replica_candidate.json'
@@ -55,6 +56,14 @@ def validate_config(config):
         values = np.asarray(config['servo'][key], dtype=float)
         if values.shape != (2,) or not np.all(np.isfinite(values)) or np.any(values <= 0):
             raise ValueError(f'{key} must contain two finite positive values')
+    delays = config.get('delays', {})
+    for key in ('obs_delay_ms', 'act_delay_ms'):
+        val = float(delays.get(key, 0.0))
+        if not np.isfinite(val) or val < 0:
+            raise ValueError(f'Invalid delay parameter: {key}')
+        steps = val / (1000.0 * dt)
+        if not np.isclose(steps, round(steps), atol=1e-9, rtol=0):
+            raise ValueError(f'{key} must be an integer multiple of physics timestep')
 
 
 class ReplicaExperiment:
@@ -73,7 +82,11 @@ class ReplicaExperiment:
         self.axes = self.config['axes']
         self.qadr = np.array([self.m.joint(a['joint']).qposadr[0] for a in self.axes])
         self.vadr = np.array([self.m.joint(a['joint']).dofadr[0] for a in self.axes])
-        self.home = np.deg2rad([self.config['home_joint_deg'][JOINTS.index(a['joint'])] for a in self.axes])
+        home_deg = self.config['home_joint_deg']
+        if len(home_deg) == 2:
+            self.home = np.deg2rad(home_deg)
+        else:
+            self.home = np.deg2rad([home_deg[JOINTS.index(a['joint'])] for a in self.axes])
         self.d.qpos[self.qadr] = self.home
         self.gears = np.array([a['gear_ratio'] for a in self.axes])
         self.signed_gears = self.gears*np.array([a['motor_sign'] for a in self.axes])
@@ -84,6 +97,12 @@ class ReplicaExperiment:
         self.max_acc = np.deg2rad(self.config['servo']['acceleration_motor_deg_s2'])
         self.quantum = np.deg2rad([a['encoder_step_motor_deg'] for a in self.axes])
         self.noise = np.deg2rad([a['encoder_noise_std_motor_deg'] for a in self.axes])
+        delays = self.config.get('delays', {})
+        dt_ms = 1000.0 * self.m.opt.timestep
+        self.obs_delay_steps = int(round(float(delays.get('obs_delay_ms', 0.0)) / dt_ms))
+        self.act_delay_steps = int(round(float(delays.get('act_delay_ms', 0.0)) / dt_ms))
+        self._obs_queue = deque([(np.zeros(2), np.zeros(2)) for _ in range(self.obs_delay_steps)])
+        self._act_queue = deque([np.zeros(2) for _ in range(self.act_delay_steps)])
         self.gyro_bodies = [self.m.body(a['gyro_body']).id for a in self.axes]
         self.gyro_axes = np.array([a['gyro_axis_local'] for a in self.axes])
         self.gyro_bias = np.array([a['gyro_bias_deg_s'] for a in self.axes])
@@ -105,6 +124,7 @@ class ReplicaExperiment:
         if controller is not None:
             controller.reset()
         self.records = []
+        self.step_records = []
         self.saturated_steps = self.contact_steps = 0
         mujoco.mj_forward(self.m, self.d)
         if self.d.ncon:
@@ -145,16 +165,29 @@ class ReplicaExperiment:
         target = np.deg2rad(self.command_deg)*self.gears
         self.reference, self.reference_v = advance_profile(
             self.reference, self.reference_v, target, self.max_speed, self.max_acc, dt)
-        if self.controller is None:
-            request = pd_torque(self.reference, self.motor_q, self.motor_v, self.kp, self.kd)
+        if self.obs_delay_steps > 0:
+            self._obs_queue.append((self.motor_q.copy(), self.motor_v.copy()))
+            obs_q, obs_v = self._obs_queue.popleft()
         else:
-            request = np.asarray(self.controller.torque(self.reference.copy(), self.motor_q.copy(),
-                                                       self.motor_v.copy()), dtype=float)
+            obs_q, obs_v = self.motor_q, self.motor_v
+        if self.controller is None:
+            request = pd_torque(self.reference, obs_q, obs_v, self.kp, self.kd)
+        else:
+            request = np.asarray(self.controller.torque(self.reference.copy(), obs_q.copy(),
+                                                       obs_v.copy()), dtype=float)
             if request.shape != (2,) or not np.all(np.isfinite(request)):
                 raise ValueError('Controller must return two finite motor torques')
-        self.d.ctrl[:] = np.clip(request, -self.limit, self.limit)
-        self.saturated_steps += int(np.any(np.abs(request) > self.limit+1e-12))
+        if self.act_delay_steps > 0:
+            self._act_queue.append(request.copy())
+            applied_req = self._act_queue.popleft()
+        else:
+            applied_req = request
+        self.d.ctrl[:] = np.clip(applied_req, -self.limit, self.limit)
+        self.saturated_steps += int(np.any(np.abs(applied_req) > self.limit+1e-12))
         self.contact_steps += int(self.d.ncon > 0)
+        actual_deg = np.rad2deg(self.motor_q/self.gears)
+        self.step_records.append([*self.command_deg, *actual_deg, *np.rad2deg(self.reference/self.gears),
+                                  self.count*dt, *self.d.ctrl])
         if at_command:
             # Match notebook ordering: issue target, read current state without
             # waiting for arrival, then wait for the next command interval.
@@ -186,8 +219,8 @@ class ReplicaExperiment:
                 f'contact steps {self.contact_steps}')
 
     def metadata(self):
-        from robot_models import ARM_XML
         from importlib.metadata import version
+        xml_path = resolve_xml_path(self.config)
         return {'experiment':'replica_candidate', 'hardware_validated':False,
                 'run_label':getattr(self, 'run_label', None),
                 'controller': ('pure motor PD; derivative on measured velocity; no compensation'
@@ -195,7 +228,7 @@ class ReplicaExperiment:
                 'units':{'first_eight_columns':'degrees and placeholder deg/s', 'time':'seconds',
                          'torque':'motor-shaft Nm', 'tool_position':'metres'},
                 'config':self.config, 'seed':self.seed, 'mujoco_version':version('mujoco'),
-                'geometry_sha256_actual':hashlib.sha256(ARM_XML.read_bytes()).hexdigest(),
+                'geometry_sha256_actual':hashlib.sha256(xml_path.read_bytes()).hexdigest(),
                 'generated_xml_sha256':hashlib.sha256(self.model_xml.encode()).hexdigest(),
                 'physics_steps':self.count, 'command_samples':len(self.records),
                 'contact_steps':self.contact_steps, 'torque_limited_steps':self.saturated_steps,
