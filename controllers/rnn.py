@@ -1,15 +1,10 @@
 """Standalone tanh RNN producing bounded motor torques; no PD residual or phase input."""
 import hashlib
-import json
 from pathlib import Path
 import numpy as np
 import torch
 from torch import nn
-
-
-def plant_signature(config):
-    fields = ['physics_timestep_s', 'home_joint_deg', 'inactive_joint_mode', 'axes', 'servo']
-    return hashlib.sha256(json.dumps({k: config[k] for k in fields}, sort_keys=True).encode()).hexdigest()
+from robot_models import plant_signature
 
 
 class MotorRNN(nn.Module):

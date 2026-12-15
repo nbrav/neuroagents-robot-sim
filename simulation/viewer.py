@@ -86,10 +86,11 @@ def run_viewer(experiment, show_hud=True):
     print('Viewer: orange = commanded tool path; yellow = current target; blue = actual tool trace.', flush=True)
     with mjviewer.launch_passive(e.m, e.d, show_left_ui=False, show_right_ui=False) as viewer:
         with viewer.lock():
-            viewer.cam.lookat[:] = [.15, 0, .25]
-            viewer.cam.distance = 1.
+            viewer.cam.lookat[:] = [.06, 0, .19]
+            viewer.cam.distance = .78
             viewer.cam.azimuth = 135
-            viewer.cam.elevation = -20
+            viewer.cam.elevation = -15
+            viewer.opt.geomgroup[3] = 0  # Coarse collision proxies are hidden.
             overlay.draw(viewer.user_scn)
         if hud is not None:
             viewer.set_texts(hud.texts())

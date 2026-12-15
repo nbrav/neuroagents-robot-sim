@@ -1,39 +1,38 @@
 {
   "schema_version": 1,
-  "name": "Replica robot - hardware validation pending",
-  "matching_status": "provisional: drive mapping, gains, home and dynamics await the hardware team",
+  "name": "Two-axis LEGO arm replica",
+  "matching_status": "Video-guided structure and supplied link lengths/masses; exact axes, zero, mass scope and drives need hardware confirmation.",
   "sources": {
     "notebook": {
       "file": "reference/hardware_protocol.ipynb",
-      "sha256": "51c78919a0624b7c6eb3bf62802b8a60c41bc29429460f05f9c410faeaced701",
-      "original_filename": "Liss_fig_rob_arm_2_DOF_lego_ev3-2.ipynb"
-    },
-    "manual": {
-      "file": "MOC-76666_Mr_Jos_6dof_by_mr_jos_v2.1.pdf",
-      "sha256": "f7264a0c8deb3adf66dbc89e326d026c9cf5671426b8381c07a6778a00f5eeb2",
-      "relevant_pages": [
-        75,
-        76,
-        77,
-        78,
-        83
-      ]
+      "sha256": "51c78919a0624b7c6eb3bf62802b8a60c41bc29429460f05f9c410faeaced701"
     },
     "geometry": {
-      "file": "robot_models/mr_jos_6dof.xml",
-      "sha256": "1314766b1b1e929e6cc750602b2c320fa2bb44dfbdb9609b10c13aaf79de3207"
+      "file": "robot_models/replica.xml",
+      "sha256": "c0fdfc6d4648532cd6907b25bdde6354806ff3579451c56d092a6d9a7ee876b2"
+    },
+    "video": {
+      "sha256": "1860d6348229bf17f8ae8edda41393ebf14877e7cdd29f7c4430624e01a6cd37",
+      "duration_s": 17.407708333333332,
+      "observed_structure": "Open black/orange frame, elevated geared hinge on inclined lower unit, black/yellow/red upper boom, grey distal assembly. Particularly visible at 6,10,16 s.",
+      "limitations": "Monocular footage is not a measurement of pivot spacing, mass distribution, encoder zero or exact drive mapping."
+    },
+    "measurements": {
+      "description": "Hardware dimensions, masses and tracking protocol supplied by the project team.",
+      "confirmed_values": {
+        "base_length_mm": 125,
+        "base_mass_g": 95,
+        "arm_length_mm": 220,
+        "arm_mass_g": 75
+      },
+      "scope": "Numeric lengths/masses retained and assigned to lower/upper moving assembly groups; motor/tool inclusion is not specified."
     }
   },
   "physics_timestep_s": 0.001,
   "home_joint_deg": [
     0,
-    -15,
-    20,
-    0,
-    -20,
     0
   ],
-  "inactive_joint_mode": "welded_at_home",
   "axes": [
     {
       "label": "base",
@@ -91,7 +90,9 @@
     "sample_period_s": 0.045,
     "cycles": 5,
     "direction": "CW",
-    "start_phase_deg": 90
+    "start_phase_deg": 90,
+    "angle_convention": "notebook_ranges",
+    "step_convention": "phase_increment"
   },
   "servo": {
     "speed_motor_deg_s": [
@@ -104,14 +105,79 @@
     ]
   },
   "unconfirmed": [
-    "Which joints ports C and B actually drive; notebook conflicts with manual wiring.",
-    "Both gear ratios and rotation signs; notebook 3:1 conflicts with stock designer reductions.",
-    "PD gain values, units, derivative convention and whether PD is on motor or joint side.",
-    "PD update rate: 45 ms is the notebook command interval, not a measured inner-servo rate.",
-    "Physical zero angles and inactive-joint posture/support; simulated home is inherited.",
-    "Motor torque limits, rotor inertia, link masses/inertias, passive damping and real friction.",
-    "Gyro mounting, axis/sign, drift/noise, encoder precision and communication timing.",
-    "Tool attachment and tip offset; current tool is the original fixed fork reference.",
-    "run_target internal motion shaping and control; online profile here is an approximation."
-  ]
+    "Exact endpoints of base/arm lengths and which components the 95g/75g include. Visual motor/sensor pieces add no unmeasured extra mass.",
+    "Video suggests yaw plus elevation at the upper geared hinge; active motor-to-pivot mapping is not proven by this view.",
+    "25-degree lower inclination, 15-degree neutral boom pitch, 90mm yaw height and distal tool offset are visual estimates, not measured calibration. Encoder zero and travel remain unknown.",
+    "Gear ratios 3:1 and motor ports retained from notebook, not reconfirmed by new note.",
+    "Whether listed speeds are motor-shaft or output-joint speeds; default motor convention is inherited.",
+    "Whether X/Y are notebook range labels or actual amplitudes, and Step is trajectory phase rather than joint displacement.",
+    "Whether 30/45/60 ms are command, logging or inner-control intervals; modeled as command/logging interval with 1 ms PD.",
+    "Motor torque, PD gains, rotor inertia, damping/friction, sensor imperfections, link thickness/mass distribution, mounting and payload.",
+    "Notebook acceleration limits, cycle count and motion shaping retained; new note does not specify them."
+  ],
+  "geometry": {
+    "type": "video_assembly",
+    "base_length_m": 0.125,
+    "base_mass_kg": 0.095,
+    "arm_length_m": 0.22,
+    "arm_mass_kg": 0.075,
+    "mount_height_m": 0.09,
+    "base_radius_m": 0.012,
+    "arm_radius_m": 0.01,
+    "layout": "yaw_pitch",
+    "interpretation": "125 mm lower inclined assembly from yaw base to elevated arm hinge; 220 mm upper boom. Placement from video, exact pivot locations and mass scope unmeasured.",
+    "lower_inclination_deg": 25,
+    "nominal_arm_pitch_deg": 15,
+    "tool_offset_m": [
+      0.015,
+      0,
+      -0.065
+    ]
+  },
+  "protocol": {
+    "presets": [
+      {
+        "id": "60_20_step4",
+        "x_deg": 60,
+        "y_deg": 20,
+        "phase_step_deg": 4,
+        "speed_deg_s": [
+          180,
+          80
+        ]
+      },
+      {
+        "id": "40_15_step2",
+        "x_deg": 40,
+        "y_deg": 15,
+        "phase_step_deg": 2,
+        "speed_deg_s": [
+          100,
+          80
+        ]
+      },
+      {
+        "id": "30_10_step2",
+        "x_deg": 30,
+        "y_deg": 10,
+        "phase_step_deg": 2,
+        "speed_deg_s": [
+          100,
+          80
+        ]
+      }
+    ],
+    "sample_period_ms": [
+      45,
+      30,
+      60
+    ],
+    "directions": [
+      "CW",
+      "CCW"
+    ],
+    "speed_basis": "motor",
+    "selected_preset": "60_20_step4",
+    "interpretation": "Range labels, phase increment and motor-speed units follow the hardware notebook pending confirmation."
+  }
 }

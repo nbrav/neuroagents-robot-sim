@@ -1,202 +1,158 @@
-# Robot replica simulation
+# 🤖🧠 NeuroAgents Robot Simulation
 
-A MuJoCo simulation of a two-motor experiment on a Mr Jos six-axis LEGO-style
-robot arm. This is the robot platform for the project: establish a hardware-matched
-plant and a plain PD baseline first, then develop and compare recurrent controllers.
+Simulate a two-axis LEGO arm in MuJoCo and compare how controllers track a
+figure-eight trajectory. The arm rotates at the base and lifts at the upper hinge.
+The default controller uses motor-angle PD. An optional recurrent controller
+can be trained on the same model.
 
-**Current status:** the experiment is runnable and tested, but the drive mapping,
-PD gains, home pose and physical parameters still need hardware confirmation.
-The simulator is not yet a validated digital replica of the assembled robot.
+![Two-axis arm at its neutral pose in MuJoCo](docs/images/replica_preview.png)
 
-## Setup
+The lower assembly uses **125 mm and 95 g**, and the upper boom uses **220 mm
+and 75 g**. The frame, hinge placement and tool offset are approximations based
+on video. Drive parameters and mass distribution still need hardware validation.
+See the [model assumptions](docs/robot_setup.md) and
+[verification worksheet](docs/robot_verification.md).
 
-Use Python 3.11 in an isolated environment. From the repository root:
+## Install
+
+From the repository root, create a Python 3.11 environment. If your Python 3
+executable is named `python`, use that command in place of `python3`.
 
 ```bash
-python -m venv .venv
+python3 -m venv .venv
 ```
 
-Activate that environment using your shell's activation command, then install:
+Activate the environment using your shell's activation command, such as
+`source .venv/bin/activate` in Bash or Zsh, or `.venv\Scripts\Activate.ps1`
+in PowerShell. Install the simulation dependencies in that environment.
 
 ```bash
 python -m pip install -r requirements.txt
 ```
 
-The pinned dependencies are MuJoCo 3.17.0 and NumPy 1.26.1. Headless runs need no
-window; the interactive viewer needs a graphical environment.
+## Run the arm
 
-## Run the replica
+Run `python run_replica.py` in the activated environment to open the viewer.
+If the viewer requires MuJoCo's dedicated launcher, run this instead.
 
 ```bash
-# Inspect the current robot configuration and outstanding assumptions.
+mjpython run_replica.py
+```
+
+The orange line shows the commanded tool path, yellow marks the current target,
+and blue traces actual motion. The simulator derives these positions from
+joint angles. The default run uses five clockwise cycles at a 45 ms command
+interval. Use `--no-hud` to hide the information panel.
+
+For a quick run without a window, or to save a different condition, use the
+following commands inside the activated environment.
+
+```bash
+python run_replica.py --headless --cycles 1
 python run_replica.py --describe
-
-# Watch the robot with the commanded path, moving target and actual tool trace.
-python run_replica.py
-
-# Record the full five-cycle protocol and an angular-tracking plot.
-python run_replica.py --headless --csv results/runs/replica.csv \
-  --plot results/runs/replica.svg
-
-# Slow the target to half speed without changing the robot or PD gains.
-python run_replica.py --phase-step-deg 2
-
-# Reverse traversal or test the alternative arm-joint hypothesis.
-python run_replica.py --headless --direction CCW
-python run_replica.py --headless --arm-joint elbow --cycles 1
-
-# Run a separate reviewed configuration.
-python run_replica.py --config configs/replica_candidate.json --headless
+python run_replica.py --headless --preset 40_15_step2 --sample-period-ms 30 --direction CCW --csv results/runs/trial.csv --plot results/runs/trial.svg
 ```
 
-If the viewer requests MuJoCo's dedicated launcher, use `mjpython run_replica.py`.
-The protocol ends after its configured recording interval; closing the viewer
-also ends the run and saves any requested outputs.
+The CSV command also saves statistics, metadata and the generated robot XML.
+Reusing an output filename overwrites that run.
 
-Viewer colors: **orange** is the tool path implied by the angular commands,
-**yellow** is the current commanded tool position, and **blue** is the actual
-tool trace. Target positions are computed in separate forward-kinematics scratch
-data; visualization does not change the controller or plant state. The yellow
-marker follows raw commands rather than the speed-limited internal PD reference.
+## Change the target speed
 
-Both controllers also show an on-screen run panel: PD baseline or frozen RNN
-evaluation, speed, direction, cycle/time progress, live angular error, logged RMS,
-motor torque use, contacts and the color legend. RNN runs show the checkpoint and
-selected epoch when available. `--run-label "Half-speed check"` adds a custom run label;
-`--no-hud` hides the information panels. Native sidebars start hidden to leave
-room for the robot; Tab / Shift-Tab toggle them when needed. Logged RMS uses command-sampled encoder
-readings; it is distinct from the all-physics-step score in training reports.
+Use `--phase-step-deg` to set how far the yellow target advances around the
+figure-eight on each command. Start at 1° and increase the step to see how
+closely the blue trace follows the orange path. This leaves the motor limits
+and PD gains unchanged.
 
-## What is modeled
+| Viewer command | Target speed | Time per loop at 45 ms |
+| --- | ---: | ---: |
+| `mjpython run_replica.py --phase-step-deg 1` | 0.25× | 16.2 s |
+| `mjpython run_replica.py --phase-step-deg 2` | 0.5× | 8.1 s |
+| `mjpython run_replica.py --phase-step-deg 4` | 1× (default) | 4.05 s |
+| `mjpython run_replica.py --phase-step-deg 8` | 2× | 2.025 s |
 
-- Full Mr Jos robot body geometry, with two controlled motor axes. The other four
-  joints are mechanically fixed at the configured home posture.
-- Pure motor-coordinate PD: position error plus measured-velocity damping.
-  No integral, gravity compensation, inverse-dynamics torque or learning.
-- The supplied hardware notebook's angular infinity targets, nominal 45 ms command
-  interval, five repetitions, and CW/CCW traversal in separate runs.
-- Gear conversion between motor and joint coordinates, estimated rotor inertia,
-  and simulated encoders/gyros with configurable assumptions.
+One loop covers 360° of trajectory phase. The times above use the default
+45 ms command interval. Changing `--sample-period-ms` also changes the loop
+time. Keep it fixed when comparing phase steps. Add `--cycles 1` to any
+command for a single loop.
 
-The default mapping is base yaw plus shoulder, with a 3:1 ratio on each axis.
-These are unconfirmed hypotheses: the notebook conflicts with the stock manual's
-wiring and reductions. The elbow option is also a hypothesis, not a correction
-established from hardware.
+## Run all 18 conditions
 
-The target is an infinity curve in **angular coordinates**, not a guaranteed
-Cartesian pen-tip infinity. The notebook's arm mapping is labeled +/-20 degrees,
-but its formula actually commands approximately +/-14.14 degrees.
+| Preset | Base range label | Arm range label | Phase step | Base / arm speed |
+| --- | ---: | ---: | ---: | ---: |
+| `60_20_step4` | ±60° | ±20° | 4° | 180 / 80 °/s |
+| `40_15_step2` | ±40° | ±15° | 2° | 100 / 80 °/s |
+| `30_10_step2` | ±30° | ±10° | 2° | 100 / 80 °/s |
 
-## Verify the physical robot
-
-Use the [robot verification worksheet](docs/robot_verification.md) with the hardware
-team. It lists current settings, source evidence, assumptions and a place to record
-verified values, reviewers and dates. Priorities are drive mapping, gearing/signs,
-home posture, inactive-joint support, PD gains/units, sensor mounting and timing.
-
-The [experiment guide](docs/replica_experiment.md) explains source conflicts,
-modeling choices, output columns and the measurements needed for calibration.
-Edit [the configuration](configs/replica_candidate.json) only when a value is
-confirmed or when explicitly testing a new hypothesis.
-
-## Checks and results
+Each preset runs clockwise and counterclockwise at **30, 45 and 60 ms**.
+Choose a new or empty directory for each suite.
 
 ```bash
-python -m checks.check_geometry
+# Five cycles per condition
+python run_suite.py --output results/runs/matrix
+
+# One cycle per condition
+python run_suite.py --cycles 1 --output results/runs/smoke
+
+# Three trials per condition with separate series IDs and seeds
+python run_suite.py --repeats 3 --output results/runs/repeated
+```
+
+Each suite writes raw trial logs, per-condition statistics, the resolved
+configuration and model, and summaries in CSV and JSON. The default run has
+zero sensor noise, so repeated trials give identical results.
+
+## Compare controllers with delayed feedback
+
+The separate `run_2dof_delay_experiments.py` benchmark uses the simplified arm
+in `configs/arm_2dof.json` and a Lissajous trajectory. It compares PD, BPTT-RNN,
+SHAC and two RTRRL modes (frozen and online). Its feedback delays of 0, 30, 45
+and 60 ms are independent of the command interval. This benchmark requires
+`requirements-training.txt`. Run `python run_2dof_delay_experiments.py --help`
+for options. The speed examples above use the detailed replica.
+
+## How tracking works
+
+- The PD controller computes `Kp × (reference − encoder angle) − Kd × encoder velocity`
+  in motor coordinates. It limits reference speed, acceleration and applied
+  torque. It has no integral term or gravity compensation.
+- Physics and PD update every 1 ms. The selected interval controls new angle
+  commands and logging. It does not add sensor delay.
+- The hardware notebook interprets the step as a phase increment. Its figure-eight
+  formula gives arm peaks near 14.14°, 10.61° and 7.07° for the three presets.
+  Set `trajectory.angle_convention` to `actual_amplitudes` to test full arm amplitudes.
+- Speeds default to motor-shaft degrees per second. Use `--speed-basis joint` to
+  test joint speeds with the assumed 3:1 gearing.
+- [Tracking metrics](results/README.md) include RMSE, trimmed RMSE, maximum
+  absolute error and cross-correlation lag. Trimming the largest 5% of errors
+  does not produce a confidence interval.
+
+## Project files
+
+| Path | Contents |
+| --- | --- |
+| `run_replica.py` / `run_suite.py` | Single run and full test matrix |
+| `configs/replica_candidate.json` | Geometry, drives, sensor settings and presets |
+| `robot_models/replica.xml` / `robot_models/replica.py` | Assembly template and model builder |
+| `controllers/` | PD, BPTT-RNN, SHAC and RTRRL motor controllers |
+| `scenarios/` | Figure-eight trajectory and preset selection |
+| `simulation/` | Physics loop, measurements, viewer, plots and statistics |
+| `training/`, `train_rnn.py`, `compare_controllers.py` | Optional RNN training and paired comparisons |
+| `reference/hardware_protocol.ipynb` | Hardware notebook used to define the trajectory |
+| `checks/` | Simulation, metric and training checks, plus preview rendering |
+| `docs/` | Robot assumptions, calibration worksheet and training guide |
+| `results/` | Metric definitions and a synthetic one-cycle reference for each condition |
+
+## Verify the simulation
+
+```bash
 python -m checks.check_replica
+python -m checks.check_suite
 ```
 
-Checks cover source-model forward kinematics, notebook targets/timing, fixed-joint
-geometry, motor gearing, pure PD, torque bounds, both directions and seeded sensor
-repeatability. Passing these verifies implementation consistency, not hardware
-accuracy or good tracking with placeholder gains.
+These checks cover trajectory timing, motor gearing, seeded sensor readings,
+arm geometry, masses, all 18 conditions and tracking statistics. They verify
+simulation behavior. Physical accuracy requires separate hardware measurements.
 
-CSV, plot, metadata and generated-model outputs belong in `results/runs/`, which
-is ignored by Git. The [results guide](results/README.md) explains their units and
-provenance. A compact synthetic regression summary is retained in
-`results/reference/replica_candidate_summary.json`.
-
-## Project structure
-
-```text
-run_replica.py                    Experiment entry point
-configs/replica_candidate.json    Robot/protocol assumptions and source hashes
-robot_models/mr_jos_6dof.xml      Source six-axis geometry
-robot_models/replica.py           Two-motor plant with inactive joints fixed
-controllers/replica_pd.py         Plain PD and bounded motor reference
-scenarios/replica.py              Hardware-notebook angular protocol
-simulation/replica.py             Physics, observations, logging and plots
-simulation/viewer.py              Viewer and actual tool trace
-checks/                          Geometry and replica checks
-docs/                            Experiment guide and verification worksheet
-reference/hardware_protocol.ipynb Supplied hardware program (reference only)
-results/                         Output definitions and synthetic baseline
-```
-
-The source notebook is retained for provenance; it contains EV3/Pybricks hardware
-commands and is not a desktop simulation or a training notebook. The supplied
-assembly PDF is not redistributed here; its filename and hash are recorded in
-the configuration.
-
-## RNN with BPTT (first trial)
-
-A standalone 32-unit tanh RNN can now replace PD. It receives the same profiled
-motor references and encoder feedback, updates at the same 1 ms rate and has the
-same motor torque limits. No PD residual or trajectory phase is supplied to it.
-Training uses native MuJoCo forward steps with finite-difference dynamics gradients.
-
-Install optional training dependencies in the activated Python 3.11 environment:
-
-```bash
-python -m pip install -r requirements-training.txt
-python -m checks.check_bptt
-python train_rnn.py --epochs 8 --output results/runs/rnn_trial_01
-
-# View the selected trained checkpoint; use the training environment's launcher.
-mjpython run_replica.py --controller rnn \
-  --checkpoint results/runs/rnn_trial_01/best.pt --phase-step-deg 2
-```
-
-Training output directories must be new or empty. PD remains the default and does
-not require PyTorch. Existing robot parameters and PD gains are unchanged.
-
-The first eight-epoch trial improved arm tracking but slightly worsened base
-tracking at half speed. Held-out speeds also show mixed results: this is a working
-training pipeline, not a claim that RNN control is universally better. See the
-[training guide, exact protocol and results](docs/rnn_bptt.md).
-
-The next research steps are repeatable controller comparisons, hardware calibration,
-and RNN/e-prop. E-prop is not implemented yet; the robot remains unvalidated against
-physical recordings.
-
-The superseded easy/hard reaching and Cartesian tracking demos are no longer
-part of this repository's current workflow.
-
-
-## Controlled PD versus RNN speed comparison
-
-With the training dependencies installed, compare frozen controllers without
-changing robot parameters or tuning either controller:
-
-```bash
-python compare_controllers.py \
-  --checkpoint results/runs/rnn_trial_01/best.pt \
-  --phase-steps 1 2 3 4 6 8 --cycles 3 \
-  --output results/runs/controller_speed_sweep_01
-```
-
-Choose a new/empty output directory for each experiment. With the default 45 ms
-command interval, these are 0.25x, 0.5x, 0.75x, 1x, 1.5x and 2x target speed.
-Every speed is tested in CW and CCW, with the same initial state, motor limits,
-reference shaping and 1 ms controller update. Pair checks verify identical model
-XML and reference sequences; the RNN checkpoint/weights are verified unchanged.
-
-The report includes full-run and steady-cycle errors (first cycle excluded),
-per-axis RMS and maximum errors, motor effort, near-limit fractions, contacts,
-raw logs and comparison charts. Speed changes the angular task, not the playback
-rate or physical robot. Faster commands can exceed the shared reference shaper's
-limits; its contribution is logged separately. The first completed report is
-`results/runs/controller_speed_sweep_01/report.md`. This is a comparison of the
-current PD gains and one RNN checkpoint, not a hardware-validation claim.
-
-Metric implementation checks: `python -m checks.check_comparison`.
+For optional neural controller training, see the
+[RNN training guide](docs/rnn_bptt.md). Checkpoints must match the robot
+geometry, drive configuration and physics timestep.

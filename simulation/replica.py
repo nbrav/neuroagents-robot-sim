@@ -7,7 +7,7 @@ import json
 import mujoco
 import numpy as np
 from controllers.replica_pd import pd_torque, advance_profile
-from robot_models.replica import build_model, resolve_xml_path, JOINTS
+from robot_models.replica import build_model, resolve_xml_path
 from scenarios.replica import ReplicaTrajectory
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[1]/'configs/replica_candidate.json'
@@ -67,10 +67,9 @@ def validate_config(config):
 
 
 class ReplicaExperiment:
-    """Two controlled motor axes on full Mr Jos geometry, without compensation.
+    """Two controlled motor axes on the configured two-axis arm, without compensation.
 
     Hidden joint state is for physics/evaluation; PD uses motor encoder readings.
-    The other four joints are welded, not stabilized by hidden extra controllers.
     Gyros integrate body angular velocity projected along assumed local mounts.
     """
     def __init__(self, config=None, seed=7, controller=None):
@@ -82,11 +81,7 @@ class ReplicaExperiment:
         self.axes = self.config['axes']
         self.qadr = np.array([self.m.joint(a['joint']).qposadr[0] for a in self.axes])
         self.vadr = np.array([self.m.joint(a['joint']).dofadr[0] for a in self.axes])
-        home_deg = self.config['home_joint_deg']
-        if len(home_deg) == 2:
-            self.home = np.deg2rad(home_deg)
-        else:
-            self.home = np.deg2rad([home_deg[JOINTS.index(a['joint'])] for a in self.axes])
+        self.home = np.deg2rad(self.config['home_joint_deg'])
         self.d.qpos[self.qadr] = self.home
         self.gears = np.array([a['gear_ratio'] for a in self.axes])
         self.signed_gears = self.gears*np.array([a['motor_sign'] for a in self.axes])

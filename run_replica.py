@@ -10,9 +10,11 @@ from simulation.replica import ReplicaExperiment, load_config, DEFAULT_CONFIG, F
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--config', type=Path, default=DEFAULT_CONFIG)
+    parser.add_argument('--preset', help='Tracking preset: 60_20_step4, 40_15_step2, 30_10_step2')
+    parser.add_argument('--sample-period-ms', type=float, help='Command/log interval, not physics/PD timestep')
+    parser.add_argument('--speed-basis', choices=['motor','joint'], help='Choose motor-shaft or joint speed units')
     parser.add_argument('--headless', action='store_true')
     parser.add_argument('--describe', action='store_true', help='Print all assumptions without starting physics')
-    parser.add_argument('--arm-joint', choices=['shoulder', 'elbow'], help='Explicit unconfirmed arm-joint hypothesis')
     parser.add_argument('--direction', choices=['CW', 'CCW'])
     parser.add_argument('--cycles', type=int)
     parser.add_argument('--phase-step-deg', type=int, help='Phase advance per command; 2 is half the default target speed of 4')
@@ -26,11 +28,9 @@ def main():
     args = parser.parse_args()
     try:
         config = deepcopy(load_config(args.config))
-        if args.arm_joint:
-            axis = config['axes'][1]
-            axis['joint'] = 'j2_shoulder' if args.arm_joint == 'shoulder' else 'j3_elbow'
-            axis['gyro_body'] = args.arm_joint
-            axis['gyro_axis_local'] = [0, -1 if args.arm_joint == 'shoulder' else 1, 0]
+        if args.preset is not None or args.sample_period_ms is not None or args.speed_basis is not None:
+            from scenarios.presets import apply_preset
+            config = apply_preset(config, args.preset, args.sample_period_ms, args.speed_basis)
         if args.direction:
             config['trajectory']['direction'] = args.direction
         if args.cycles is not None:
@@ -87,6 +87,10 @@ def main():
                 writer = csv.writer(f)
                 writer.writerow(FIELDS)
                 writer.writerows(e.records)
+            from simulation.tracking_statistics import tracking_statistics
+            args.csv.with_suffix('.statistics.json').write_text(json.dumps(
+                (tracking_statistics([e.records], config['trajectory']['sample_period_s'])
+                 if e.records else {'status': 'no_samples'}), indent=2)+'\n')
             args.csv.with_suffix('.metadata.json').write_text(json.dumps(e.metadata(), indent=2)+'\n')
             # Include the exact generated plant for reproducibility.
             args.csv.with_suffix('.model.xml').write_text(e.model_xml+'\n')

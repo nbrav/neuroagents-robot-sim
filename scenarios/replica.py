@@ -43,6 +43,11 @@ class ReplicaTrajectory:
         if self.kind == 'gerono_angular':
             horizontal = np.cos(phase)/(1+np.sin(phase)**2)
             vertical = np.sin(phase)*np.cos(phase)/(1+np.sin(phase)**2)
+            convention = self.config.get('angle_convention', 'notebook_ranges')
+            if convention == 'actual_amplitudes':
+                vertical *= np.sqrt(2)
+            elif convention != 'notebook_ranges':
+                raise ValueError('Unknown angle convention')
             angles = np.array([b0+(horizontal+1)*.5*(b1-b0),
                                a0+(vertical+.5)*(a1-a0)])
         else:
