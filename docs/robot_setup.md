@@ -51,9 +51,19 @@ visual details do not generate spurious self-collisions.
 
 The template is parameterized: changing lengths/masses in config changes the
 compiled plant and its inertias. Video-derived pose/offset values are editable
-in the same geometry block. Existing gain values are unchanged.
+in the same geometry block.
 
 ## Tracking protocol
+
+The default trajectory advances 4° every 60 ms. Each 360° loop takes 5.4 s,
+close to the observed repetition time in the video. The original notebook
+requests a 45 ms wait per command. The actual hardware timestamps and delays
+remain unconfirmed.
+
+Both simulated motors use Kp = 0.18 N·m/rad and Kd = 0.012 N·m·s/rad.
+These gains reduced oscillations in delayed-feedback trials. The default run
+uses fresh measurements. Set `--feedback-delay-ms 60` to delay both position
+and velocity by 60 ms.
 
 All three angle/step/speed rows are tested at 45, 30 and 60 ms in CW and CCW
 (18 conditions). Plain motor-coordinate PD has no integral or compensation.

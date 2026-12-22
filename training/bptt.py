@@ -1,9 +1,7 @@
 """Truncated BPTT through the native two-joint MuJoCo transition."""
-from copy import deepcopy
-import time
+from collections import deque
 import numpy as np
 import torch
-from controllers.rnn import MotorRNN
 from simulation.replica import ReplicaExperiment
 from training.dynamics import NativePlant, step
 from training.task import task_config, references, feedback, teacher_data, evaluate
@@ -43,6 +41,32 @@ def imitate_pd(model, config, updates=150, seed=7):
     return history
 
 
+class FeedbackBuffer:
+    """Mirror the simulator's zero-filled encoder queue within a rollout."""
+
+    def __init__(self, experiment):
+        self.experiment = experiment
+        self.history = deque()
+        if experiment.act_delay_steps:
+            raise ValueError('BPTT supports delayed feedback only. Set act_delay_ms to zero.')
+
+    def observe(self, state):
+        q, v = feedback(state, self.experiment)
+        delay = self.experiment.obs_delay_steps
+        if not delay:
+            return q, v
+        self.history.append((q, v))
+        if len(self.history) > delay:
+            old_q, old_v = self.history.popleft()
+        else:
+            old_q, old_v = torch.zeros_like(q), torch.zeros_like(v)
+        return old_q, (old_v if self.experiment.velocity_delay_steps else v)
+
+    def detach(self):
+        # Measurements survive a truncated BPTT window, their old graphs do not.
+        self.history = deque((q.detach(), v.detach()) for q, v in self.history)
+
+
 def train_epoch(model, config, optimizer, chunk_steps=500, effort_weight=1e-4, change_weight=1e-4):
     totals = []
     for direction in ['CW', 'CCW']:
@@ -50,17 +74,20 @@ def train_epoch(model, config, optimizer, chunk_steps=500, effort_weight=1e-4, c
         e = ReplicaExperiment(cfg)
         refs, commands = references(e)
         plant = NativePlant(cfg)
+        sensors = FeedbackBuffer(e)
         state = torch.as_tensor(np.r_[e.d.qpos, e.d.qvel])
         hidden = model.initial_hidden()
         previous = torch.zeros(2, dtype=torch.float64)
         episode_loss = 0.
         for start in range(0, len(refs), chunk_steps):
             state, hidden, previous = state.detach(), hidden.detach(), previous.detach()
+            sensors.detach()
             losses = []
             for i in range(start, min(start+chunk_steps, len(refs))):
-                position, velocity = feedback(state, e)
+                position, velocity = sensors.observe(state)
                 torque, hidden = model(model.normalize(refs[i], position, velocity), hidden)
                 state = step(state, torque, plant)
+                # The loss can use present truth. The policy can only see buffered feedback.
                 position_after, _ = feedback(state, e)
                 error = ((position_after-commands[i])/model.angle_scale).square().mean()
                 effort = (torque/model.torque_limit).square().mean()

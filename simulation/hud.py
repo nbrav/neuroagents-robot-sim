@@ -2,6 +2,7 @@
 from pathlib import Path
 import mujoco
 import numpy as np
+from scenarios.replica import relative_speed
 
 
 def _clean(text, length=48):
@@ -53,7 +54,7 @@ class RunHUD:
         elapsed = min(e.count, e.total_steps)*e.m.opt.timestep
         progress = min(1., e.count/max(1, e.total_steps))
         cycle = min(cfg['cycles'], 1+int(e.command_index*cfg['phase_step_deg']//360))
-        speed = (cfg['phase_step_deg']/4)*(.045/cfg['sample_period_s'])
+        speed = relative_speed(cfg)
         period = 360/cfg['phase_step_deg']*cfg['sample_period_s']
         status = 'COMPLETE' if e.count >= e.total_steps else ('READY' if e.count == 0 else 'RUNNING')
         heading = ['ROBOT REPLICA', 'RNN EVALUATION' if self.is_rnn else 'PD BASELINE']
@@ -67,13 +68,17 @@ class RunHUD:
                       f'~{period:.2f} s', f'{cycle} / {cfg["cycles"]}',
                       f'{elapsed:.2f} / {duration:.2f} s',
                       '['+'='*int(20*progress)+'.'*(20-int(20*progress))+f'] {progress:.0%}', str(e.seed)]
+        dt_ms = e.m.opt.timestep * 1000
+        run_labels += ['Command interval', 'Position delay', 'Velocity delay']
+        run_values += [f'{e.trajectory.period*1000:g} ms', f'{e.obs_delay_steps*dt_ms:g} ms',
+                       f'{e.velocity_delay_steps*dt_ms:g} ms']
         if self.is_rnn:
             run_labels.append('Checkpoint');run_values.append(_clean(self.checkpoint, 40))
             if 'selected_epoch' in self.training:
                 run_labels.append('Selected epoch');run_values.append(str(self.training['selected_epoch']))
         else:
             run_labels += ['Kp (motor)', 'Kd (motor)']
-            run_values += [_pair(e.kp), _pair(e.kd)]
+            run_values += [_pair(e.kp), _pair(e.kd, 3)]
         if label:
             run_labels.append('Run label');run_values.append(_clean(label, 28))
         metric_labels = ['ANGULAR TRACKING', 'True error (deg)', 'Logged RMS (deg)',

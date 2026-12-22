@@ -1,6 +1,5 @@
 """Train and evaluate a standalone RNN on the frozen replica using native-MuJoCo BPTT."""
 import argparse
-from copy import deepcopy
 import hashlib
 import json
 from pathlib import Path
@@ -8,7 +7,7 @@ import time
 import numpy as np
 import torch
 from controllers.rnn import MotorRNN, save_checkpoint, load_checkpoint
-from simulation.replica import load_config, DEFAULT_CONFIG
+from simulation.replica import load_config, validate_config, DEFAULT_CONFIG
 from training.task import task_config, evaluate
 from training.bptt import imitate_pd, train_epoch, validation_score
 
@@ -21,6 +20,8 @@ def main():
     parser.add_argument('--warmup-steps', type=int, default=150)
     parser.add_argument('--hidden-size', type=int, default=32)
     parser.add_argument('--phase-step-deg', type=int, default=2)
+    parser.add_argument('--feedback-delay-ms', type=float,
+                        help='Delay encoder position and velocity in training and evaluation')
     parser.add_argument('--chunk-ms', type=float, default=500.)
     parser.add_argument('--learning-rate', type=float, default=.001)
     parser.add_argument('--seed', type=int, default=7)
@@ -31,6 +32,15 @@ def main():
     torch.manual_seed(args.seed)
     np.random.seed(args.seed)
     config = task_config(load_config(args.config), phase_step=args.phase_step_deg)
+    delays = config.setdefault('delays', {})
+    if args.feedback_delay_ms is not None:
+        delays.update(obs_delay_ms=args.feedback_delay_ms, local_velocity=False)
+    if delays.get('act_delay_ms', 0):
+        parser.error('BPTT supports feedback delay only')
+    try:
+        validate_config(config)
+    except ValueError as error:
+        parser.error(str(error))
     from training.dynamics import NativePlant
     NativePlant(config)  # Fail before creating output if unsupported sensor settings/model.
     chunk_steps = max(1, round(args.chunk_ms/(1000*config['physics_timestep_s'])))
@@ -39,6 +49,7 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     model = MotorRNN.from_config(config, args.hidden_size)
     settings = {'algorithm':'truncated BPTT with native centered MuJoCo Jacobians',
+                'feedback_delay_ms':delays.get('obs_delay_ms', 0),
                 'seed':args.seed, 'epochs':args.epochs, 'hidden_units':args.hidden_size,
                 'chunk_steps':chunk_steps,'learning_rate':args.learning_rate,
                 'warmup_steps':args.warmup_steps,'warmup':'PD torque imitation initialization',

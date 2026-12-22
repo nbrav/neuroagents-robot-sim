@@ -57,6 +57,8 @@ def validate_config(config):
         if values.shape != (2,) or not np.all(np.isfinite(values)) or np.any(values <= 0):
             raise ValueError(f'{key} must contain two finite positive values')
     delays = config.get('delays', {})
+    if not isinstance(delays.get('local_velocity', False), bool):
+        raise ValueError('local_velocity must be a boolean')
     for key in ('obs_delay_ms', 'act_delay_ms'):
         val = float(delays.get(key, 0.0))
         if not np.isfinite(val) or val < 0:
@@ -95,6 +97,7 @@ class ReplicaExperiment:
         delays = self.config.get('delays', {})
         dt_ms = 1000.0 * self.m.opt.timestep
         self.obs_delay_steps = int(round(float(delays.get('obs_delay_ms', 0.0)) / dt_ms))
+        self.velocity_delay_steps = 0 if delays.get('local_velocity', False) else self.obs_delay_steps
         self.act_delay_steps = int(round(float(delays.get('act_delay_ms', 0.0)) / dt_ms))
         self._obs_queue = deque([(np.zeros(2), np.zeros(2)) for _ in range(self.obs_delay_steps)])
         self._act_queue = deque([np.zeros(2) for _ in range(self.act_delay_steps)])
@@ -163,6 +166,9 @@ class ReplicaExperiment:
         if self.obs_delay_steps > 0:
             self._obs_queue.append((self.motor_q.copy(), self.motor_v.copy()))
             obs_q, obs_v = self._obs_queue.popleft()
+            # Local damping can use the latest motor speed while position travels through the queue.
+            if self.velocity_delay_steps == 0:
+                obs_v = self.motor_v
         else:
             obs_q, obs_v = self.motor_q, self.motor_v
         if self.controller is None:

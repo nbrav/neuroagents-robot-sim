@@ -13,6 +13,10 @@ on video. Drive parameters and mass distribution still need hardware validation.
 See the [model assumptions](docs/robot_setup.md) and
 [verification worksheet](docs/robot_verification.md).
 
+[View delay study results](results/reference/delays/results.md) ·
+[Replay a trained RNN](#compare-controllers-with-delayed-feedback) ·
+[Reproduce the experiments](docs/delay_study.md)
+
 ## Install
 
 From the repository root, create a Python 3.11 environment. If your Python 3
@@ -41,8 +45,10 @@ mjpython run_replica.py
 
 The orange line shows the commanded tool path, yellow marks the current target,
 and blue traces actual motion. The simulator derives these positions from
-joint angles. The default run uses five clockwise cycles at a 45 ms command
-interval. Use `--no-hud` to hide the information panel.
+joint angles. The default run traces five clockwise figure-eights. Each takes
+**5.4 seconds** at 4° of phase per 60 ms command interval. Both motors use
+**Kp = 0.18** and **Kd = 0.012** in motor coordinates. Feedback delay defaults
+to zero. Use `--no-hud` to hide the information panel.
 
 For a quick run without a window, or to save a different condition, use the
 following commands inside the activated environment.
@@ -63,17 +69,70 @@ figure-eight on each command. Start at 1° and increase the step to see how
 closely the blue trace follows the orange path. This leaves the motor limits
 and PD gains unchanged.
 
-| Viewer command | Target speed | Time per loop at 45 ms |
+| Viewer command | Target speed | Time per loop at 60 ms |
 | --- | ---: | ---: |
-| `mjpython run_replica.py --phase-step-deg 1` | 0.25× | 16.2 s |
-| `mjpython run_replica.py --phase-step-deg 2` | 0.5× | 8.1 s |
-| `mjpython run_replica.py --phase-step-deg 4` | 1× (default) | 4.05 s |
-| `mjpython run_replica.py --phase-step-deg 8` | 2× | 2.025 s |
+| `mjpython run_replica.py --phase-step-deg 1` | 0.25× | 21.6 s |
+| `mjpython run_replica.py --phase-step-deg 2` | 0.5× | 10.8 s |
+| `mjpython run_replica.py --phase-step-deg 4` | 1× (default) | 5.4 s |
+| `mjpython run_replica.py --phase-step-deg 8` | 2× | 2.7 s |
 
 One loop covers 360° of trajectory phase. The times above use the default
-45 ms command interval. Changing `--sample-period-ms` also changes the loop
+60 ms command interval. Changing `--sample-period-ms` also changes the loop
 time. Keep it fixed when comparing phase steps. Add `--cycles 1` to any
 command for a single loop.
+
+## Test feedback delay and command intervals
+
+The command interval sets how often the yellow target advances and the simulator
+logs a sample. Feedback delay sets the age of the encoder position and velocity
+the controller receives. With a 30 ms delay, a control update at 100 ms uses
+measurements from 70 ms. PD and physics still run every 1 ms. The default
+feedback delay is zero. The viewer shows both timing settings.
+
+Compare fresh feedback with a 60 ms delay using the detailed replica and PD.
+
+```bash
+mjpython run_replica.py --preset 40_15_step2 --sample-period-ms 45 --feedback-delay-ms 0 --loop-period-ms 5400 --cycles 1
+mjpython run_replica.py --preset 40_15_step2 --sample-period-ms 45 --feedback-delay-ms 60 --loop-period-ms 5400 --cycles 1
+```
+
+To isolate the effect of velocity feedback on PD damping, try these three
+runs with the same default trajectory, gains and 60 ms command interval.
+
+```bash
+# A. Current position and velocity
+mjpython run_replica.py --feedback-delay-ms 0 --cycles 1
+
+# B. Position and velocity both delayed by 60 ms
+mjpython run_replica.py --feedback-delay-ms 60 --cycles 1
+
+# C. Position delayed by 60 ms with current velocity for local damping
+mjpython run_replica.py --feedback-delay-ms 60 --local-velocity --cycles 1
+```
+
+The third case assumes current motor speed is available locally. The viewer
+shows position and velocity delays separately. All three cases use the same
+motor torque limits.
+
+To compare 12 timing combinations without opening the viewer, choose a new
+or empty output folder and run the following command.
+
+```bash
+python3 run_suite.py --preset 40_15_step2 --direction CW --cycles 1 --sample-periods-ms 30 45 60 --feedback-delays-ms 0 30 45 60 --loop-period-ms 5400 --output results/runs/timing
+```
+
+The 5.4 s loop keeps the average target speed fixed. It overrides the preset's
+phase step with 2°, 3° and 4° at 30, 45 and 60 ms respectively. Choose a loop
+duration that gives a whole number of commands and an integer phase step.
+Omit `--loop-period-ms` to keep the preset's step and let target speed change.
+
+In `summary.csv`, compare `x_physics_rmse_deg` (base) and `y_physics_rmse_deg`
+(arm). The sweep scores every physics step, excluding the extra final hold
+when a loop duration is specified. `torque_limited_pct` counts the percentage
+of those steps where either motor request exceeded its limit. The viewer and
+regular `x_rmse_deg` and `y_rmse_deg` use samples taken at each command.
+Both scores compare the target with the current encoder measurement. Only
+the controller receives the delayed measurement.
 
 ## Run all 18 conditions
 
@@ -102,6 +161,28 @@ configuration and model, and summaries in CSV and JSON. The default run has
 zero sensor noise, so repeated trials give identical results.
 
 ## Compare controllers with delayed feedback
+
+### Detailed replica
+
+The [delay study](docs/delay_study.md) compares PD with fixed, randomized
+and matched training delays across five seeds. [View the tables](results/reference/delays/results.md)
+or [inspect all six metrics](results/reference/delays/six_metrics.png).
+
+From an activated environment, restore the saved models and regenerate the
+plots. Then replay the random-delay network at 100 ms.
+
+```bash
+python -m pip install -r requirements-training.txt
+python -m experiments.delays report
+python run_replica.py --controller rnn --checkpoint results/runs/delays_report/models/s7/random/best.pt --feedback-delay-ms 100 --headless
+```
+
+For the viewer, remove `--headless` and use `mjpython` if required. The report
+command needs no compiler or retraining. It writes to `results/runs/delays_report/`.
+For subsequent reports, choose a fresh `--output` directory. To train from scratch
+or repeat the PD sweep, follow the [experiment commands](docs/delay_study.md#run-new-experiments).
+
+### Simplified arm
 
 The separate `run_2dof_delay_experiments.py` benchmark uses the simplified arm
 in `configs/arm_2dof.json` and a Lissajous trajectory. It compares PD, BPTT-RNN,
@@ -140,7 +221,9 @@ for options. The speed examples above use the detailed replica.
 | `reference/hardware_protocol.ipynb` | Hardware notebook used to define the trajectory |
 | `checks/` | Simulation, metric and training checks, plus preview rendering |
 | `docs/` | Robot assumptions, calibration worksheet and training guide |
-| `results/` | Metric definitions and a synthetic one-cycle reference for each condition |
+| `experiments/delays/` | Detailed-arm delay sweep, multi-seed training, testing and plots |
+| `results/reference/` | One-cycle PD baseline, study tables, plots and selected checkpoints |
+| `results/runs/` | Local generated outputs excluded from Git |
 
 ## Verify the simulation
 

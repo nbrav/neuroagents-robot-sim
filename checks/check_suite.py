@@ -5,7 +5,7 @@ import numpy as np
 import mujoco
 from simulation.replica import load_config, ReplicaExperiment
 from simulation.tracking_statistics import tracking_statistics
-from scenarios.presets import apply_preset
+from scenarios.presets import apply_preset, set_timing
 from robot_models import ARM_XML, plant_signature
 from robot_models.replica import build_model
 
@@ -43,6 +43,52 @@ def main():
         try: build_model(bad)
         except ValueError: pass
         else: raise AssertionError('Negative geometry accepted')
+    # Keep the target cycle duration fixed while varying the command grid.
+    for period, step in [(30, 2), (45, 3), (60, 4)]:
+        cfg = apply_preset(config, '40_15_step2', period)
+        set_timing(cfg, 30, 5400)
+        assert cfg['trajectory']['phase_step_deg'] == step
+        exp = ReplicaExperiment(cfg)
+        assert exp.obs_delay_steps == 30 and exp.command_steps == period
+        assert exp.total_steps - exp.command_steps == cfg['trajectory']['cycles'] * 5400
+
+    # Verify what the controller actually receives, independently of the logger.
+    class Probe:
+        def reset(self):
+            self.inputs = []
+
+        def torque(self, reference, position, velocity):
+            self.inputs.append(np.r_[position, velocity])
+            return np.array([.02, .03])
+
+    probe = Probe()
+    measured = []
+    exp = ReplicaExperiment(cfg, controller=probe)
+    for _ in range(100):
+        exp.step()
+        measured.append(exp.observation()[:4])
+    np.testing.assert_array_equal(probe.inputs[:30], np.zeros((30, 4)))
+    np.testing.assert_array_equal(probe.inputs[30:], measured[:-30])
+    assert np.any(np.asarray(measured) != 0)
+    local = deepcopy(cfg)
+    local['delays']['local_velocity'] = True
+    exp = ReplicaExperiment(local, controller=probe)
+    for _ in range(100):
+        exp.step()
+    # The probe outputs constant torques, so both trials have identical sensor data.
+    observed = np.asarray(probe.inputs)
+    np.testing.assert_array_equal(observed[:30, :2], np.zeros((30, 2)))
+    np.testing.assert_array_equal(observed[30:, :2], np.asarray(measured)[:-30, :2])
+    np.testing.assert_array_equal(observed[:, 2:], np.asarray(measured)[:, 2:])
+    for delay, loop in [(-1, 5400), (0.5, 5400), (0, 5000)]:
+        invalid = deepcopy(cfg)
+        try:
+            set_timing(invalid, delay, loop)
+            ReplicaExperiment(invalid)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Invalid timing accepted')
     conditions=set()
     for preset in config['protocol']['presets']:
         for period in [30,45,60]:

@@ -4,6 +4,7 @@ import csv
 from copy import deepcopy
 import json
 from pathlib import Path
+from scenarios.presets import apply_preset, set_timing
 from simulation.replica import ReplicaExperiment, load_config, DEFAULT_CONFIG, FIELDS
 
 
@@ -17,7 +18,12 @@ def main():
     parser.add_argument('--describe', action='store_true', help='Print all assumptions without starting physics')
     parser.add_argument('--direction', choices=['CW', 'CCW'])
     parser.add_argument('--cycles', type=int)
-    parser.add_argument('--phase-step-deg', type=int, help='Phase advance per command; 2 is half the default target speed of 4')
+    parser.add_argument('--feedback-delay-ms', type=float, help='Age of the encoder position and velocity used for control, in ms')
+    parser.add_argument('--local-velocity', action='store_true',
+                        help='Use current motor velocity while position feedback stays delayed')
+    speed = parser.add_mutually_exclusive_group()
+    speed.add_argument('--loop-period-ms', type=float, help='Set loop duration via an integer phase step')
+    speed.add_argument('--phase-step-deg', type=int, help='Phase advance per command; 2 is half the default target speed of 4')
     parser.add_argument('--seed', type=int, default=7)
     parser.add_argument('--controller', choices=['pd', 'rnn', 'shac', 'rtrrl'], default='pd')
     parser.add_argument('--run-label', help='Optional short name displayed in the viewer and saved in metadata')
@@ -29,7 +35,6 @@ def main():
     try:
         config = deepcopy(load_config(args.config))
         if args.preset is not None or args.sample_period_ms is not None or args.speed_basis is not None:
-            from scenarios.presets import apply_preset
             config = apply_preset(config, args.preset, args.sample_period_ms, args.speed_basis)
         if args.direction:
             config['trajectory']['direction'] = args.direction
@@ -37,6 +42,9 @@ def main():
             config['trajectory']['cycles'] = args.cycles
         if args.phase_step_deg is not None:
             config['trajectory']['phase_step_deg'] = args.phase_step_deg
+        set_timing(config, args.feedback_delay_ms, args.loop_period_ms)
+        if args.local_velocity:
+            config.setdefault('delays', {})['local_velocity'] = True
         if args.describe:
             from simulation.replica import validate_config
             validate_config(config)
@@ -69,6 +77,10 @@ def main():
         parser.error(str(error))
     print('PROVISIONAL simulation: drive mapping, PD gains and physical parameters are NOT confirmed by the hardware team.', flush=True)
     print('Controlled joints: '+', '.join(a['joint'] for a in config['axes']), flush=True)
+    dt_ms = e.m.opt.timestep * 1000
+    print(f'Command interval {e.trajectory.period*1000:g} ms, position delay '
+          f'{e.obs_delay_steps*dt_ms:g} ms, velocity delay {e.velocity_delay_steps*dt_ms:g} ms, phase step '
+          f'{config["trajectory"]["phase_step_deg"]} deg', flush=True)
     try:
         if args.headless:
             for _ in range(e.total_steps):

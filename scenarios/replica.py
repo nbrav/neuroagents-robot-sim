@@ -2,6 +2,11 @@
 import numpy as np
 
 
+def relative_speed(trajectory):
+    """Report phase rate relative to one figure-eight every 5.4 seconds."""
+    return 5.4 * trajectory['phase_step_deg'] / (360 * trajectory['sample_period_s'])
+
+
 class ReplicaTrajectory:
     def __init__(self, config):
         self.config = config

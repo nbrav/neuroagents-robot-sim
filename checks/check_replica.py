@@ -4,7 +4,7 @@ import math
 import mujoco
 import numpy as np
 from controllers.replica_pd import pd_torque, advance_profile
-from scenarios.replica import ReplicaTrajectory
+from scenarios.replica import ReplicaTrajectory, relative_speed
 from simulation.replica import ReplicaExperiment, load_config, FIELDS
 
 
@@ -12,7 +12,10 @@ def main():
     config = load_config()
     path = ReplicaTrajectory(config['trajectory'])
     assert len(path.phases) == 451
-    assert np.isclose(path.duration, 20.295)
+    assert np.isclose(relative_speed(config['trajectory']), 1.0)
+    assert np.isclose(360 / config['trajectory']['phase_step_deg'] * path.period, 5.4)
+    # The notebook holds the last point for one more command interval.
+    assert np.isclose(path.duration, 27.060)
     for i, phase in enumerate(path.phases):
         t = math.radians(phase)
         x = math.cos(t)/(1+math.sin(t)**2)
@@ -26,6 +29,9 @@ def main():
         np.testing.assert_allclose(reverse.sample(i)[0],path.sample(len(path.phases)-1-i)[0],atol=1e-12)
 
     e = ReplicaExperiment(config)
+    np.testing.assert_allclose(e.kp, [.18, .18])
+    np.testing.assert_allclose(e.kd, [.012, .012])
+    assert e.obs_delay_steps == e.velocity_delay_steps == 0
     e.d.ctrl[:] = [.05, .1]
     mujoco.mj_forward(e.m, e.d)
     np.testing.assert_allclose(e.d.qfrc_actuator[e.vadr], e.signed_gears * e.d.ctrl, atol=1e-12)
@@ -36,7 +42,7 @@ def main():
         assert np.max(np.abs(vnew)) <= 1+1e-10
         assert np.max(np.abs(vnew-v)) <= .002+1e-10
         p,v=pnew,vnew
-    for bad in [dict(physics_timestep_s=.002),dict(home_joint_deg=[float('nan')]*2), dict(home_joint_deg=[0])]:
+    for bad in [dict(physics_timestep_s=.007),dict(home_joint_deg=[float('nan')]*2), dict(home_joint_deg=[0])]:
         cfg=deepcopy(config);cfg.update(bad)
         try:
             ReplicaExperiment(cfg)
@@ -52,7 +58,7 @@ def main():
         rows=np.asarray(e.records)
         assert rows.shape == (451,len(FIELDS))
         assert np.all(np.isfinite(rows))
-        np.testing.assert_allclose(np.diff(rows[:,8]),.045,atol=1e-12)
+        np.testing.assert_allclose(np.diff(rows[:,8]),.060,atol=1e-12)
         np.testing.assert_array_equal(rows[:,6:8],np.zeros((451,2)))
         assert np.all(np.abs(rows[:,16:18]) <= e.limit+1e-12)
         assert e.contact_steps == 0
@@ -69,7 +75,7 @@ def main():
     assert not np.array_equal(a.records,c.records)
     before=a.observation();np.testing.assert_array_equal(before,a.observation())
     assert before.shape == (8,)
-    print('PASS: exact notebook schedule, motor gearing, pure PD, bounds, both directions and seeded sensors')
+    print('PASS: default loop timing and PD gains, motor gearing, pure PD, bounds, both directions and seeded sensors')
 
 
 if __name__ == '__main__':

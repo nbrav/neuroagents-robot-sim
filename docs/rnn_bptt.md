@@ -1,5 +1,8 @@
 # Recurrent control with MuJoCo and backpropagation through time
 
+For the 65-model comparison, use the [delay study](delay_study.md).
+This guide describes the standalone single-network trainer.
+
 The physical configuration remains unchanged and uncalibrated. This experiment
 trains a standalone recurrent controller in the same two-joint simulator as PD.
 No learned physics surrogate, PD residual, inverse-dynamics torque or phase input
@@ -12,7 +15,7 @@ is used by the policy. E-prop is not implemented yet.
 - A 32-unit tanh recurrent layer, with a two-output linear readout and tanh torque
   bounds. Limits are the same 0.20/0.50 motor-shaft N m used by PD.
 - Physics and controller update at the original 1 ms interval. Raw task commands
-  still update every 45 ms, using the same speed/acceleration reference shaper.
+  update every 60 ms by default, using the same speed/acceleration reference shaper.
 - Recurrent state resets at episode start. No true tool position, phase, future
   target or gravity term is supplied to the controller.
 - The robot config file and existing PD gains are not modified by training.
@@ -92,6 +95,19 @@ must come from the activated training environment so it can import PyTorch.
 Checkpoints reject mismatched robot parameters/timing or a changed geometry XML;
 trajectory speed and direction can be varied for evaluation.
 
+## Train one model with delayed feedback
+
+```bash
+python train_rnn.py --phase-step-deg 4 --epochs 8 --feedback-delay-ms 60 --output results/runs/single60
+python compare_controllers.py --checkpoint results/runs/single60/best.pt --feedback-delay-ms 60 --cycles 5 --phase-steps 4 --output results/runs/paired60
+```
+
+The single-network trainer uses the configured delay for imitation, BPTT,
+validation and testing. The multi-seed study shares a zero-delay warm-up
+within each seed. Both delay position and velocity together and score against
+the current command. The measurement history survives window boundaries,
+with its old gradients detached. Set the delay explicitly again during replay.
+
 ## Evaluate a trained controller
 
 Run `python compare_controllers.py --help` for the paired PD/RNN speed sweep.
@@ -100,5 +116,6 @@ the same when comparing controllers. Report the training seed and distinguish
 training speeds from held-out evaluation conditions.
 
 Training saves checkpoints, resolved settings, training and validation metrics,
-a summary and paired controller logs under the chosen run directory. Generated
-runs and trained weights are excluded from version control.
+a summary and paired controller logs under the chosen run directory. New runs
+stay under the ignored `results/runs/` directory. The saved selection is bundled
+separately in `results/reference/delays/study.zip`.

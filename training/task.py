@@ -78,12 +78,14 @@ def evaluate(config, model=None, initial_offset_deg=(0., 0.), csv_path=None, plo
     scale = np.deg2rad([max(abs(x) for x in config['trajectory'][k])
                        for k in ['base_range_deg', 'arm_range_deg']])
     previous = np.zeros(2)
+    peak_speed = np.zeros(2)
     for _ in range(e.total_steps):
         e.step()
         # Scoring uses true angles, not phase-shifted shape matching.
         actual = e.signed_gears*(e.d.qpos[e.qadr]-e.home)/e.gears
         error = actual-np.deg2rad(e.command_deg)
         squared += error*error
+        peak_speed = np.maximum(peak_speed, np.abs(e.d.qvel[e.vadr]))
         effort += (e.d.ctrl/e.limit)**2
         change += ((e.d.ctrl-previous)/e.limit)**2
         previous = e.d.ctrl.copy()
@@ -96,6 +98,9 @@ def evaluate(config, model=None, initial_offset_deg=(0., 0.), csv_path=None, plo
               'mean_normalized_torque_change': float(np.mean(change/e.total_steps)),
               'contact_steps': e.contact_steps, 'physics_steps': e.total_steps,
               'limited_steps': e.saturated_steps, 'direction': config['trajectory']['direction'],
+              'feedback_delay_ms': e.obs_delay_steps * (1000 * e.m.opt.timestep),
+              'velocity_delay_ms': e.velocity_delay_steps * (1000 * e.m.opt.timestep),
+              'peak_joint_speed_deg_s': np.rad2deg(peak_speed).tolist(),
               'phase_step_deg': config['trajectory']['phase_step_deg'],
               'initial_offset_deg': list(initial_offset_deg)}
     if plot_path:

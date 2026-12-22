@@ -1,5 +1,18 @@
 # Tracking results
 
+## Detailed-arm feedback delays
+
+See the [experiment guide](../docs/delay_study.md) for the protocol and replay commands.
+
+- [Study results](reference/delays/results.md) summarize the 12 test delays.
+- [Summary](reference/delays/summary.csv) contains means and sample deviations.
+- [Per-seed scores](reference/delays/by_seed.csv) link to the [checkpoint list](reference/delays/checkpoints.csv).
+- [PD sweep](reference/delays/pd_sweep.csv) contains 61 delays from 0–500 ms.
+- `reference/delays/study.zip` holds the weights, histories, original trial metrics
+  and contact replays used by `python -m experiments.delays report`.
+
+## Hardware protocol matrix
+
 [`reference/replica_candidate_summary.json`](reference/replica_candidate_summary.json)
 records one simulated cycle per condition on the two-axis assembly. It provides
 a regression check for the default PD controller. Hardware validation is pending.

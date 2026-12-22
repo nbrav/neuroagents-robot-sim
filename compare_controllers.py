@@ -8,8 +8,9 @@ from pathlib import Path
 import numpy as np
 import torch
 from controllers.rnn import load_checkpoint, RNNController
-from simulation.replica import ReplicaExperiment, load_config, DEFAULT_CONFIG, FIELDS
+from simulation.replica import ReplicaExperiment, load_config, validate_config, DEFAULT_CONFIG, FIELDS
 from training.task import task_config
+from scenarios.replica import relative_speed
 
 
 class Metrics:
@@ -104,7 +105,7 @@ def evaluate_case(config, kind, model, checkpoint, checkpoint_path, seed, prefix
     rows = np.asarray(e.records)
     lag = estimate_lag(rows[rows[:, 8] >= period-1e-9],period,config['trajectory']['sample_period_s'])
     return {'controller': kind, 'phase_step_deg': phase_step,
-            'speed_multiplier': round(phase_step/4*.045/config['trajectory']['sample_period_s'],12),
+            'speed_multiplier': round(relative_speed(config['trajectory']),12),
             'direction': config['trajectory']['direction'], 'cycles': config['trajectory']['cycles'],
             'period_s': period, 'initial_state': initial_state,
             'reference_fingerprint': fingerprint.hexdigest(),
@@ -145,7 +146,7 @@ def plots(output, cases, aggregates, training_speed, cycles):
         for kind in ['pd','rnn']:
             axes[i].plot(speeds,[a['rms_error_deg'][i] for a in values(kind)],'o-',label=kind.upper(),color=colors[kind],lw=2)
         axes[i].axvline(training_speed,color='#999',ls=':',label='RNN training speed')
-        axes[i].set(title=f'{label} tracking',xlabel='Target speed relative to notebook default',ylabel='RMS angular error (deg)',xticks=speeds)
+        axes[i].set(title=f'{label} tracking',xlabel='Target speed relative to 5.4 s per loop',ylabel='RMS angular error (deg)',xticks=speeds)
         axes[i].set_xticklabels([f'{s:g}x' for s in speeds]);axes[i].set_ylim(bottom=0);axes[i].grid(alpha=.2);axes[i].legend()
     fig.suptitle(f'PD vs frozen RNN | cycles 2-{cycles}, pooled CW + CCW\nSame robot, inputs, timing, initial pose and motor limits',fontsize=12)
     for extension in ['png','svg']:fig.savefig(output/('tracking_by_speed.'+extension),dpi=180)
@@ -156,7 +157,7 @@ def plots(output, cases, aggregates, training_speed, cycles):
         axes[0].plot(speeds,[100*np.sqrt(a['mean_normalized_effort']) for a in data],'o-',label=kind.upper(),color=colors[kind],lw=2)
         axes[1].plot(speeds,[100*a['near_limit_fraction'] for a in data],'o-',label=kind.upper(),color=colors[kind],lw=2)
     for ax in axes:
-        ax.set_xlabel('Target speed relative to notebook default');ax.set_xticks(speeds,[f'{s:g}x' for s in speeds]);ax.grid(alpha=.2);ax.legend()
+        ax.set_xlabel('Target speed relative to 5.4 s per loop');ax.set_xticks(speeds,[f'{s:g}x' for s in speeds]);ax.grid(alpha=.2);ax.legend()
     axes[0].set(title='Motor effort',ylabel='RMS normalized motor torque (%)')
     axes[1].set(title='Near actuator limit',ylabel='Steps with a motor at >=98% of limit (%)')
     axes[0].set_ylim(bottom=0)
@@ -201,12 +202,17 @@ def plots(output, cases, aggregates, training_speed, cycles):
 
 def report(output,manifest,cases,aggregates):
     speeds=sorted(set(a['speed_multiplier'] for a in aggregates))
+    interval_ms = manifest['config']['trajectory']['sample_period_s'] * 1000
+    delays = manifest['config'].get('delays', {})
+    pos_ms = delays.get('obs_delay_ms', 0)
+    vel_ms = 0 if delays.get('local_velocity') else pos_ms
     lines=['# Controlled PD versus RNN speed comparison','',
            'Frozen controllers on the current uncalibrated replica. No retraining or gain tuning was performed.', '',
            '## Protocol','',
            f'- {len(cases)} individual runs ({len(cases)//2} matched PD/RNN pairs): {len(speeds)} speeds and both CW/CCW directions.',
            f'- {manifest["cycles"]} cycles per run; score all steps and separately exclude the first cycle.',
            '- Reset to identical nominal home and zero velocity for each run; reset RNN hidden state only at run start.',
+           f'- Both controllers use a {pos_ms:g} ms position delay and a {vel_ms:g} ms velocity delay.',
            '- Same raw commands, profiled references, configured controller/physics timing, command timing and motor limits.',
            '- Pair checks verify identical initial states, model XML and all-step reference fingerprints.',
            '- RNN checkpoint stays fixed. Current PD gains stay fixed. Deterministic feedback: repeated identical seeds would not provide independent trials.',
@@ -226,8 +232,8 @@ def report(output,manifest,cases,aggregates):
               '- This compares the existing PD gains with one saved RNN seed/checkpoint, not the best achievable PD and RNN controllers.',
               f'- Speed {manifest["rnn_training_speed_multiplier"]:g}x was used in the original RNN training. Other speeds were not used for its gradient updates; this sweep does not select or update the model.',
               '- Faster targets can exceed the shared reference shaper\'s speed/acceleration limits. Results include this common shaping delay; profile-tracking and shaping errors are recorded separately. Inspect reference_diagnostics.png before attributing high raw-command errors solely to either controller.',
-              '- Full-run scores are also saved so startup behavior is not hidden. Steady scores include the notebook\'s final 45 ms endpoint hold.',
-              '- Diagnostic correlation lags use 45 ms samples and are not used to shift trajectories or improve the reported error.',
+              f'- Steady scores include the final {interval_ms:g} ms endpoint hold. Full-run scores include startup.',
+              f'- Diagnostic correlation lags use {interval_ms:g} ms samples. Error metrics use the original time alignment.',
               '- The robot configuration remains unvalidated against hardware. These are controlled simulation results, without statistical confidence claims from repeated deterministic runs.', '',
               '## Files','',
               '- `tracking_by_speed.png` / `.svg`: per-axis steady RMS versus speed.',
@@ -246,6 +252,7 @@ def main():
     parser.add_argument('--config',type=Path,default=DEFAULT_CONFIG)
     parser.add_argument('--checkpoint',type=Path,required=True)
     parser.add_argument('--phase-steps',type=int,nargs='+',default=[1,2,3,4,6,8])
+    parser.add_argument('--feedback-delay-ms', type=float, help='Delay position and velocity for both controllers')
     parser.add_argument('--cycles',type=int,default=3)
     parser.add_argument('--seed',type=int,default=7)
     parser.add_argument('--output',type=Path,default=Path('results/runs/controller_speed_sweep'))
@@ -255,6 +262,12 @@ def main():
     if args.output.exists() and any(args.output.iterdir()):
         parser.error('Choose a new/empty output directory to preserve existing results')
     config=load_config(args.config)
+    if args.feedback_delay_ms is not None:
+        config.setdefault('delays', {}).update(obs_delay_ms=args.feedback_delay_ms, local_velocity=False)
+        try:
+            validate_config(config)
+        except ValueError as error:
+            parser.error(str(error))
     if any(a['encoder_noise_std_motor_deg'] or a['encoder_step_motor_deg'] for a in config['axes']):
         parser.error('This controlled deterministic sweep requires zero encoder noise/quantization')
     import importlib.util
@@ -265,7 +278,7 @@ def main():
     checkpoint_hash=hashlib.sha256(args.checkpoint.read_bytes()).hexdigest()
     before_weights={k:v.clone() for k,v in model.state_dict().items()}
     training_cfg=checkpoint['config']['trajectory']
-    training_speed=round(training_cfg['phase_step_deg']/4*.045/training_cfg['sample_period_s'],12)
+    training_speed=round(relative_speed(training_cfg),12)
     args.output.mkdir(parents=True,exist_ok=True);(args.output/'raw').mkdir()
     import mujoco
     manifest={'status':'running','config':config,'seed':args.seed,'cycles':args.cycles,

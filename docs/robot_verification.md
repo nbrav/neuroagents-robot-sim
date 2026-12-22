@@ -12,7 +12,7 @@ Fill this in before treating the two-axis simulation as a validated replica.
 | Gear ratios/signs | 3:1 and +1/+1, inherited | Motor revolutions per joint revolution, signs |
 | Ports | C base, B arm from notebook | Actual brick, motor and port assignments |
 | Motor types/limits | Estimated torque and rotor inertia | Motor model and measured behavior |
-| Gains | Existing motor-coordinate PD gains | Actual Kp/Kd, units, D convention and output type |
+| Gains | Kp = 0.18 and Kd = 0.012 for both motors | Actual Kp/Kd, units, D convention and output type |
 | Speed settings | 180/80 or 100/80 °/s, treated as motor units | Motor-shaft or joint-output values? |
 | X/Y labels | Symmetric notebook range mapping | Intended limits or actual amplitudes? |
 | Step | 4°/2° of trajectory phase | Phase advance or actual joint-angle increment? |
