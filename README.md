@@ -162,6 +162,20 @@ zero sensor noise, so repeated trials give identical results.
 
 ## Compare controllers with delayed feedback
 
+### BPTT and E-prop on the detailed replica
+
+The [paired learning study](docs/credit_assignment.md) compares two ways to
+train the same recurrent controller across 12 feedback delays and five seeds.
+With a separate network for each delay, mean tool-path RMSE was 58.6 mm for
+BPTT and 84.4 mm for rate-based E-prop. [View all six figures](results/reference/credit/comparison.pdf).
+
+Restore the trained networks and rebuild the comparison from saved trials with
+
+```bash
+python -m pip install -r requirements-training.txt
+python -m experiments.credit report
+```
+
 ### Detailed replica
 
 The [delay study](docs/delay_study.md) compares PD with fixed, randomized
@@ -221,6 +235,7 @@ for options. The speed examples above use the detailed replica.
 | `reference/hardware_protocol.ipynb` | Hardware notebook used to define the trajectory |
 | `checks/` | Simulation, metric and training checks, plus preview rendering |
 | `docs/` | Robot assumptions, calibration worksheet and training guide |
+| `experiments/credit/` | Paired BPTT and rate E-prop training, evaluation, profiling and figures |
 | `experiments/delays/` | Detailed-arm delay sweep, multi-seed training, testing and plots |
 | `results/reference/` | One-cycle PD baseline, study tables, plots and selected checkpoints |
 | `results/runs/` | Local generated outputs excluded from Git |

@@ -1,4 +1,4 @@
-"""MuJoCo rollouts and BPTT for the fixed 32-unit, 3:1 detailed replica."""
+"""MuJoCo rollouts, BPTT and rate E-prop for the fixed 32-unit, 3:1 detailed replica."""
 
 import ctypes as ct
 import hashlib
@@ -140,14 +140,14 @@ def segment(w, state, scale, r, c, delay, left, right, train):
     return loss.value, grad / (right - left)
 
 
-def episode(model, opt, delay, direction):
+def episode(model, opt, delay, direction, *, eprop=False):
     r, c = path(direction, 1)
     s = start(len(r))
     scale = setting(model)
     total = 0
     for a in range(0, len(r), 500):
         b = min(a + 500, len(r))
-        loss, grad = segment(weights(model), s, scale, r, c, delay, a, b, True)
+        loss, grad = segment(weights(model), s, scale, r, c, delay, a, b, 2 if eprop else 1)
         opt.zero_grad(set_to_none=True)
         pos = 0
         for p in model.parameters():
@@ -166,7 +166,7 @@ def frozen(model, d, dirn="CW", val=False, cycles=5):
     return s[1:], c
 
 
-def score(model, ds):
+def score(model, ds, details=None):
     scores = []
     for d in ds:
         vals = []
@@ -175,11 +175,13 @@ def score(model, ds):
             s, c = frozen(model, d, direction, True, 1)
             vals.append(np.mean(((s[:, :2] * 3 - c) / model.angle_scale.numpy()) ** 2))
             contact = contact or np.any(s[:, 40])
+        if details is not None:
+            details.append(float(np.mean(vals)))
         scores.append(float(np.mean(vals) + 10 * contact))
     return float(np.mean(scores))
 
 
-def train(out, seed, d, epochs=20):
+def train(out, seed, d, epochs=20, *, eprop=False, profile=False):
     dest = out / f"models/s{seed}/{d}"
     dest.mkdir(exist_ok=True, parents=True)
 
@@ -205,14 +207,33 @@ def train(out, seed, d, epochs=20):
         "phase_input": False,
         "hardware_validated": False,
     }
+    if eprop:
+        meta.update(
+            algorithm="Rate-based symmetric E-prop",
+            trace_ms=50,
+            teaching_signal="current post-step joint error",
+            inverse_gain=1 / 0.18,
+        )
     logs = []
     best = float("inf")
     t0 = time.monotonic()
     for ep in range(1, epochs + 1):
         ds = rng.integers(0, 151, 2).tolist() if d == "random" else [d, d]
-        loss = [episode(model, opt, dt, dr) for dt, dr in zip(ds, ["CW", "CCW"])]
-        val = score(model, valset)
-        logs.append({"epoch": ep, "train_ms": ds, "loss": loss, "val": val})
+        tic = time.perf_counter()
+        cpu = time.process_time()
+        loss = [episode(model, opt, dt, dr, eprop=eprop) for dt, dr in zip(ds, ["CW", "CCW"])]
+        elapsed_cpu = time.process_time() - cpu
+        elapsed = time.perf_counter() - tic
+        details = []
+        val = score(model, valset, details)
+        log = {"epoch": ep, "train_ms": ds, "loss": loss, "val": val}
+        if profile or eprop:
+            log.update(
+                train_cpu_s=elapsed_cpu,
+                train_wall_s=elapsed,
+                validation_nrmse=float(np.sqrt(np.mean(details))),
+            )
+        logs.append(log)
         if val < best:
             best = val
             selected = ep

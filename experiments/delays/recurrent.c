@@ -1,4 +1,4 @@
-// Float64 closed-loop truncated BPTT for the detailed replica.
+// Float64 closed-loop truncated BPTT and rate E-prop for the detailed replica.
 #include <math.h>
 #include <mujoco/mujoco.h>
 #include <stddef.h>
@@ -16,13 +16,23 @@ typedef struct {
 // Match the contiguous float64 buffers passed by engine.segment.
 _Static_assert(sizeof(Net) == 1314 * sizeof(double), "Unexpected parameter layout");
 _Static_assert(sizeof(State) == 41 * sizeof(double), "Unexpected state layout");
+#include "eligibility.h"
+
+// Training-specific working storage. Both methods also share the state log.
+size_t workspace_bytes(int mode, int length) {
+    return mode == 2 ? sizeof(Eligibility) : (length + 1) * sizeof(Tape);
+}
 int rollout(mjModel *m, mjData *d, int start, int stop, int delay, int train, Net *w, Net *g,
             State *s, double *scale, double (*ref)[2], double (*cmd)[2], double *loss) {
     if (m->nsite < 1 || m->nq != 2 || m->nv != 2 || m->nu != 2 || m->na != 0 ||
         mj_version() != mjVERSION_HEADER)
         return 1;
-    Tape *t = train ? calloc(stop - start + 1, sizeof(Tape)) : NULL;
-    if (train && !t)
+    // 0 evaluates, 1 differentiates the rollout, 2 accumulates local traces.
+    if (train < 0 || train > 2)
+        return 4;
+    Tape *t = train == 1 ? calloc(stop - start + 1, sizeof(Tape)) : NULL;
+    Eligibility *tr = train == 2 ? calloc(1, sizeof(Eligibility)) : NULL;
+    if (train && !t && !tr)
         return 2;
     *loss = 0;
     for (int k = start; k < stop; k++) {
@@ -51,7 +61,7 @@ int rollout(mjModel *m, mjData *d, int start, int stop, int delay, int train, Ne
             d->qpos[a] = now->x[a];
             d->qvel[a] = now->x[a + 2];
         }
-        if (train) {
+        if (t) {
             Tape *v = t + k - start;
             for (int i = 0; i < I; i++)
                 v->z[i] = z[i];
@@ -70,21 +80,25 @@ int rollout(mjModel *m, mjData *d, int start, int stop, int delay, int train, Ne
             next->x[a + 2] = d->qvel[a];
             if (!isfinite(d->qpos[a]) || !isfinite(d->qvel[a]) || fabs(d->qvel[a]) > 200) {
                 free(t);
+                free(tr);
                 return 3;
             }
             double e = (3 * next->x[a] - cmd[k][a]) / scale[a];
             double u = next->u[a] / scale[4 + a], du = (next->u[a] - now->u[a]) / scale[4 + a];
             *loss += .5 * (e * e + 1e-4 * (u * u + du * du));
-            if (train) {
+            if (t) {
                 Tape *v = t + k - start;
                 v[1].gx[a] += 3 * e / scale[a];
                 v[1].gu[a] += 1e-4 * (u + du) / scale[4 + a];
                 v->gu[a] -= 1e-4 * du / scale[4 + a];
             }
         }
+        if (tr)
+            eprop_step(tr, w, g, now, next, z, scale, cmd[k]);
     }
+    free(tr);
     *loss /= (stop - start);
-    if (!train)
+    if (!t)
         return 0;
     // State adjoints also receive gradients from later delayed observations.
     double dh[H] = {0};
